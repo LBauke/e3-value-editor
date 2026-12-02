@@ -2,8 +2,9 @@
 
 Ein Editor zum Modellieren von e³value-Wertnetzwerken im Browser.
 
-- Notation: Akteur, Marktsegment, Wertaktivität, Wertschnittstelle, Wertport, Wertaustausch mit Wertobjekt, Start- und Stopp-Stimulus, Verbindungselement
+- Notation: Akteur, Marktsegment, Partnerschaft (Composite Actor), Wertaktivität, Wertschnittstelle, Wertport, Wertaustausch mit Wertobjekt, Start- und Stopp-Stimulus, Verbindungselement
 - Geführte Bedienung mit Syntaxregeln und laufender Modellprüfung
+- KI-Assistent: erzeugt aus einer Aufgabenstellung einen Prompt für einen KI-Chat und baut aus der Antwort einen Modellentwurf
 - Speichern und Öffnen als JSON, Export als PNG und SVG
 
 ## Nutzung

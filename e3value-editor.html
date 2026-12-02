@@ -166,10 +166,11 @@
     <table>
       <tr><td>Akteur</td><td>Ökonomisch unabhängige Einheit (Rechteck). Name per Doppelklick ändern.</td></tr>
       <tr><td>Marktsegment</td><td>Mehrere gleich behandelte Akteure (gestapelte Rechtecke).</td></tr>
+      <tr><td>Partnerschaft</td><td>Composite Actor: Mehrere Akteure bzw. Marktsegmente arbeiten zusammen und definieren ihren Wert gemeinsam (hellblauer Kasten). Mit dem Werkzeug einen Rahmen um die Partner ziehen; Akteure lassen sich hinein- und herausziehen. Kunden können direkt mit einem Partner tauschen oder über eine gemeinsame Wertschnittstelle auf dem Rand der Partnerschaft, deren Wertports an die Partner weitergeführt werden (gleiche Richtung).</td></tr>
       <tr><td>Wertaktivität</td><td>Aufgabe eines Akteurs (abgerundetes Rechteck) – wird in einen Akteur gesetzt.</td></tr>
       <tr><td>Wertschnittstelle</td><td>Bündelt Wertports und drückt Reziprozität aus. Auf den Rand eines Akteurs oder einer Aktivität klicken; sie rastet dort ein und lässt sich am Rand entlang verschieben.</td></tr>
       <tr><td>Wertport</td><td>Dreieck in der Schnittstelle; die Richtung zeigt, ob ein Wertobjekt rein- oder rausgeht. Ports rechts unter „Eigenschaften“ hinzufügen, umdrehen, sortieren. Doppelklick dreht einen freien Port um.</td></tr>
-      <tr><td>Wertaustausch</td><td>Werkzeug wählen und von Port zu Port ziehen. Zwischen Akteuren: ausgehend → eingehend, mit Wertobjekt als Beschriftung. Zwischen Akteur und eigener Aktivität: gleiche Richtung (Weiterführung).</td></tr>
+      <tr><td>Wertaustausch</td><td>Werkzeug wählen und von Port zu Port ziehen. Zwischen Akteuren: ausgehend → eingehend, mit Wertobjekt als Beschriftung. Zwischen Akteur und eigener Aktivität bzw. Partnerschaft und eigenem Mitglied: gleiche Richtung (Weiterführung).</td></tr>
       <tr><td>Stimulus</td><td>Start (roter Punkt) löst ein Wertszenario aus, Stopp (Punkt mit Ring) beendet es.</td></tr>
       <tr><td>Verbindungselement</td><td>Gepunktete Linie innerhalb eines Akteurs: von Stimulus zu Schnittstelle oder von Schnittstelle zu Schnittstelle ziehen.</td></tr>
       <tr><td>Notiz</td><td>Freier Text zum Kommentieren (z. B. „Supply-Side Bundling“).</td></tr>
@@ -204,6 +205,7 @@ const GRID = 10, PITCH = 24, IF_T = 20, IF_PAD = 6, STIM_R = 13, STOP_R = 18;
 const DIAGRAM_CSS = `
 .e3 text{font-family:Arial,Helvetica,sans-serif;fill:#000}
 .e3 .actor-rect{fill:#f2f2f2;stroke:#000;stroke-width:1.5}
+.e3 .partner-rect{fill:#eaf1fa;stroke:#000;stroke-width:1.5}
 .e3 .activity-rect{fill:#fff;stroke:#000;stroke-width:1.5}
 .e3 .actor-name{font-size:16px;font-weight:700}
 .e3 .activity-name{font-size:15px}
@@ -227,10 +229,12 @@ const TOOLS = [
    icon:'<rect x="5" y="5" width="24" height="16" fill="#f2f2f2" stroke="#000" stroke-width="1.3"/>'},
   {id:'segment', label:'Marktsegment', key:'M', hint:'Auf die Zeichenfläche klicken, um ein Marktsegment zu platzieren.',
    icon:'<rect x="3" y="9" width="22" height="14" fill="#f2f2f2" stroke="#000" stroke-width="1.2"/><rect x="6" y="6" width="22" height="14" fill="#f2f2f2" stroke="#000" stroke-width="1.2"/><rect x="9" y="3" width="22" height="14" fill="#f2f2f2" stroke="#000" stroke-width="1.2"/>'},
+  {id:'partner', label:'Partnerschaft', key:'P', hint:'Einen Rahmen um die Akteure bzw. Marktsegmente ziehen, die als Partnerschaft (Composite Actor) zusammenarbeiten. Ein einfacher Klick legt einen leeren Kasten an; Akteure lassen sich später hinein- oder herausziehen.',
+   icon:'<rect x="2" y="2" width="30" height="22" fill="#eaf1fa" stroke="#000" stroke-width="1.2"/><rect x="6" y="7" width="22" height="6" fill="#f2f2f2" stroke="#000" stroke-width="1"/><rect x="6" y="15" width="22" height="6" fill="#f2f2f2" stroke="#000" stroke-width="1"/>'},
   {id:'activity', label:'Wertaktivität', key:'W', hint:'In einen Akteur oder ein Marktsegment klicken, um eine Wertaktivität zu platzieren.',
    icon:'<rect x="5" y="5" width="24" height="16" rx="5" fill="#fff" stroke="#000" stroke-width="1.3"/>'},
   {group:'Wertaustausch'},
-  {id:'iface', label:'Wertschnittstelle', key:'S', hint:'Auf den Rand eines Akteurs oder einer Wertaktivität klicken. Die Schnittstelle erhält einen ausgehenden und einen eingehenden Wertport.',
+  {id:'iface', label:'Wertschnittstelle', key:'S', hint:'Auf den Rand eines Akteurs, einer Partnerschaft oder einer Wertaktivität klicken. Die Schnittstelle erhält einen ausgehenden und einen eingehenden Wertport.',
    icon:'<rect x="12" y="2" width="10" height="22" rx="5" fill="#f4a3b3" stroke="#000" stroke-width="1.3"/><path d="M14.5 5.5l5 3-5 3zM19.5 14.5l-5 3 5 3z" fill="#000"/>'},
   {id:'exchange', label:'Wertaustausch', key:'X', hint:'Von einem Wertport zu einem anderen Wertport ziehen. Passende Ports werden grün markiert.',
    icon:'<path d="M4 9h22M30 17H8" stroke="#000" stroke-width="1.5"/><path d="M24 5.5l6 3.5-6 3.5zM10 13.500l-6 3.500 6 3.500z" fill="#000"/>'},
@@ -246,7 +250,8 @@ const TOOLS = [
    icon:'<text x="17" y="19" font-size="17" font-family="Arial" font-weight="700" text-anchor="middle" fill="#1c2430">T</text>'},
 ];
 const PLACE = new Set(['actor','segment','activity','iface','start','stop','note']);
-const TYPE_NAME = {actor:'Akteur', segment:'Marktsegment', activity:'Wertaktivität'};
+const TYPE_NAME = {actor:'Akteur', segment:'Marktsegment', activity:'Wertaktivität', partner:'Partnerschaft'};
+const isActorLike = n => !!n && (n.type === 'actor' || n.type === 'segment');
 
 /* ===================== Zustand ===================== */
 const $ = id => document.getElementById(id);
@@ -274,7 +279,8 @@ const I = id => model.ifaces.find(i => i.id === id);
 const S = id => model.stimuli.find(s => s.id === id);
 const ifaceOfPort = pid => model.ifaces.find(i => i.ports.some(p => p.id === pid));
 const portById = pid => { const i = ifaceOfPort(pid); return i && i.ports.find(p => p.id === pid); };
-const rootOf = nodeId => { const n = N(nodeId); return n ? (n.parent || n.id) : null; };
+// Akteursebene eines Elements: Wertaktivität -> ihr Akteur, sonst das Element selbst (Partnerschaften zählen nicht)
+const rootOf = nodeId => { const n = N(nodeId); return n ? (n.type === 'activity' ? n.parent : n.id) : null; };
 const nodeLabel = n => `${TYPE_NAME[n.type]} „${n.name.trim() || 'ohne Namen'}“`;
 const childrenOf = id => model.nodes.filter(n => n.parent === id);
 
@@ -316,7 +322,23 @@ function connPath(c){
   return {a, b, d:`M${a.x} ${a.y}L${b.x} ${b.y}`};
 }
 const inRect = (p, n, m = 0) => p.x >= n.x - m && p.x <= n.x + n.w + m && p.y >= n.y - m && p.y <= n.y + n.h + m;
-function actorAt(p){ return [...model.nodes].reverse().find(n => n.type !== 'activity' && inRect(p, n)); }
+function actorAt(p){ return [...model.nodes].reverse().find(n => isActorLike(n) && inRect(p, n)); }
+function partnerAt(p, exceptId){ return [...model.nodes].reverse().find(n => n.type === 'partner' && n.id !== exceptId && inRect(p, n)); }
+// Box eines Akteurs samt Stapel (Marktsegment) und Name – für das Einfassen durch eine Partnerschaft
+function nodeBox(n){
+  let l = n.x, t = n.y - 24, r = n.x + n.w, b = n.y + n.h;
+  if (n.type === 'segment'){ if (n.stack === 'right') r += 22; else l -= 22; b += 22; }
+  if (n.namePos === 'bottom') b += 26;
+  return {l, t, r, b};
+}
+function growToFit(par){
+  const kids = childrenOf(par.id); if (!kids.length) return;
+  const bs = kids.map(nodeBox);
+  const L = Math.min(par.x, Math.min(...bs.map(b => b.l)) - 20), T = Math.min(par.y, Math.min(...bs.map(b => b.t)) - 40);
+  const R = Math.max(par.x + par.w, Math.max(...bs.map(b => b.r)) + 20), B = Math.max(par.y + par.h, Math.max(...bs.map(b => b.b)) + 20);
+  par.x = Math.floor(L / GRID) * GRID; par.y = Math.floor(T / GRID) * GRID;
+  par.w = Math.ceil((R - par.x) / GRID) * GRID; par.h = Math.ceil((B - par.y) / GRID) * GRID;
+}
 function activityAt(p){ return [...model.nodes].reverse().find(n => n.type === 'activity' && inRect(p, n)); }
 function nearestEdge(p, nodes){
   let best = null;
@@ -340,6 +362,10 @@ function exInfo(aPid, bPid){
   return {ia, ib, oa, ob, pa: portById(aPid), pb: portById(bPid), nested: oa.parent === ob.id || ob.parent === oa.id};
 }
 const isNested = e => { const i = exInfo(e.from, e.to); return !!i && i.nested; };
+// Element am anderen Ende eines Wertaustauschs, gesehen vom Port pid aus
+const exOther = (e, pid) => { const i = ifaceOfPort(e.from === pid ? e.to : e.from); return i ? N(i.owner) : null; };
+// Weiterführung nach innen (zu einer eigenen Wertaktivität bzw. einem Mitglied der Partnerschaft)?
+const isInner = (e, pid, owner) => { const o = exOther(e, pid); return !!o && o.parent === owner.id; };
 function checkExchange(aPid, bPid, ignoreId){
   if (aPid === bPid) return 'Start- und Zielport sind identisch.';
   const inf = exInfo(aPid, bPid);
@@ -348,17 +374,21 @@ function checkExchange(aPid, bPid, ignoreId){
   if (ia === ib) return 'Ein Wertaustausch verbindet Wertports zweier verschiedener Wertschnittstellen.';
   if (oa === ob) return 'Beide Wertschnittstellen gehören zum selben Element.';
   if (nested){
-    if (pa.dir !== pb.dir) return 'Zwischen einem Akteur und seiner Wertaktivität wird ein Port in gleicher Richtung weitergeführt (ausgehend → ausgehend bzw. eingehend → eingehend).';
+    if (pa.dir !== pb.dir) return (oa.type === 'partner' || ob.type === 'partner')
+      ? 'Zwischen einer Partnerschaft und ihrem Mitglied wird ein Port in gleicher Richtung weitergeführt (ausgehend → ausgehend bzw. eingehend → eingehend).'
+      : 'Zwischen einem Akteur und seiner Wertaktivität wird ein Port in gleicher Richtung weitergeführt (ausgehend → ausgehend bzw. eingehend → eingehend).';
   } else {
     if (pa.dir === pb.dir) return 'Ein Wertaustausch verbindet gegenläufige Wertports: einen ausgehenden mit einem eingehenden.';
-    const bothRoot = !oa.parent && !ob.parent, siblings = oa.parent && oa.parent === ob.parent;
-    if (!bothRoot && !siblings) return 'Wertaktivitäten tauschen nach außen nur über die Wertschnittstelle ihres Akteurs aus. Verbinde die Aktivität zuerst mit einer Schnittstelle ihres Akteurs.';
+    const actA = oa.type === 'activity', actB = ob.type === 'activity';
+    if ((actA || actB) && !(actA && actB && oa.parent === ob.parent)) return 'Wertaktivitäten tauschen nach außen nur über die Wertschnittstelle ihres Akteurs aus. Verbinde die Aktivität zuerst mit einer Schnittstelle ihres Akteurs.';
   }
-  for (const [pid, owner] of [[aPid, oa], [bPid, ob]]){
+  // je Wertport höchstens ein Austausch nach außen und eine Weiterführung nach innen
+  for (const [pid, owner, other] of [[aPid, oa, ob], [bPid, ob, oa]]){
+    const inner = other.parent === owner.id;
     for (const e of model.exchanges){
       if (e.id === ignoreId || (e.from !== pid && e.to !== pid)) continue;
       if ((e.from === aPid && e.to === bPid) || (e.from === bPid && e.to === aPid)) return 'Diese beiden Wertports sind bereits verbunden.';
-      if (owner.type === 'activity' || isNested(e) === nested) return 'Dieser Wertport ist bereits verbunden. Für ein weiteres Wertobjekt der Schnittstelle einen zusätzlichen Wertport hinzufügen.';
+      if (isInner(e, pid, owner) === inner) return 'Dieser Wertport ist bereits verbunden. Für ein weiteres Wertobjekt der Schnittstelle einen zusätzlichen Wertport hinzufügen.';
     }
   }
   return null;
@@ -395,7 +425,10 @@ function removeStim(id){
   model.stimuli = model.stimuli.filter(s => s.id !== id);
 }
 function removeNode(id){
-  childrenOf(id).forEach(c => removeNode(c.id));
+  const n = N(id);
+  // Eine Partnerschaft auflösen: Die Mitglieder bleiben als eigenständige Akteure erhalten
+  if (n && n.type === 'partner') childrenOf(id).forEach(c => { c.parent = null; });
+  else childrenOf(id).forEach(c => removeNode(c.id));
   model.ifaces.filter(i => i.owner === id).forEach(i => removeIface(i.id));
   model.stimuli.filter(s => s.parent === id).forEach(s => removeStim(s.id));
   model.nodes = model.nodes.filter(n => n.id !== id);
@@ -433,6 +466,7 @@ function exLabelPos(e){
 }
 
 function nameY(n){
+  if (n.type === 'partner') return n.namePos === 'bottom' ? n.y + n.h - 10 : n.y + 24;   // Name innen, wie in der Übung
   const act = n.type === 'activity';
   if (n.namePos === 'bottom') return n.y + n.h + (act ? 18 : 20) + (n.type === 'segment' ? 22 : 0);
   return n.y - (act ? 6 : 7);
@@ -440,7 +474,12 @@ function nameY(n){
 
 function renderCanvas(){
   content.textContent = '';
-  const actors = model.nodes.filter(n => n.type !== 'activity'), acts = model.nodes.filter(n => n.type === 'activity');
+  const actors = model.nodes.filter(isActorLike), acts = model.nodes.filter(n => n.type === 'activity');
+  for (const n of model.nodes.filter(n => n.type === 'partner')){
+    const g = el('g', {'data-kind':'node', 'data-id':n.id}, content);
+    el('rect', {class:'partner-rect', x:n.x, y:n.y, width:n.w, height:n.h}, g);
+    el('text', {class:'actor-name', x:n.x + 10, y:nameY(n)}, g, n.name);
+  }
   for (const n of actors){
     const g = el('g', {'data-kind':'node', 'data-id':n.id}, content);
     if (n.type === 'segment'){
@@ -534,6 +573,7 @@ function renderOverlay(){
     }
   }
   if (drag && drag.targets) for (const t of drag.targets) el('circle', {class:'target', cx:t.x, cy:t.y, r:t.r}, overlay);
+  if (drag && drag.rect) el('rect', {class:'rubber', x:drag.rect.x, y:drag.rect.y, width:drag.rect.w, height:drag.rect.h}, overlay);
   if (drag && drag.rubber) el('line', {class:'rubber', x1:drag.rubber.x1, y1:drag.rubber.y1, x2:drag.rubber.x2, y2:drag.rubber.y2}, overlay);
 }
 
@@ -567,11 +607,17 @@ function renderProps(){
   if (sel.kind === 'node'){
     const n = N(sel.id); if (!n){ box.innerHTML = ''; return; }
     box.innerHTML = `
-      <div class="field"><label>Name</label><input type="text" id="pName" value="${esc(n.name)}" placeholder="${n.type === 'activity' ? 'z. B. backen' : 'z. B. Bäckerei'}"></div>
-      ${n.type === 'activity' ? `<p class="muted">Wertaktivität von ${esc(nodeLabel(N(n.parent)))}.</p>` : `
+      <div class="field"><label>Name</label><input type="text" id="pName" value="${esc(n.name)}" placeholder="${n.type === 'activity' ? 'z. B. backen' : n.type === 'partner' ? 'z. B. McFlurry Kooperation' : 'z. B. Bäckerei'}"></div>
+      ${n.type === 'activity' ? `<p class="muted">Wertaktivität von ${esc(nodeLabel(N(n.parent)))}.</p>`
+      : n.type === 'partner' ? `<p class="muted">Partnerschaft (Composite Actor): Die Partner bieten ihren Wert gemeinsam an. ${childrenOf(n.id).length
+          ? 'Mitglieder: ' + childrenOf(n.id).map(c => esc(c.name.trim() || 'ohne Namen')).join(', ') + '.' : 'Noch keine Mitglieder.'}
+          Akteure hineinziehen, um sie aufzunehmen, herausziehen, um sie zu entfernen. Beim Löschen bleiben die Akteure erhalten.</p>`
+      : `${n.parent ? `<p class="muted">Mitglied von ${esc(nodeLabel(N(n.parent)))}.</p>` : ''}
       <div class="field"><label>Art</label><select id="pType"><option value="actor">Akteur (ein Akteur)</option><option value="segment">Marktsegment (mehrere gleich behandelte Akteure)</option></select></div>
       ${n.type === 'segment' ? '<div class="field"><label>Stapel zeigt nach</label><select id="pStack"><option value="left">links unten</option><option value="right">rechts unten</option></select></div>' : ''}`}
-      <div class="field"><label>Name steht</label><select id="pNamePos"><option value="top">oberhalb</option><option value="bottom">unterhalb</option></select></div>
+      <div class="field"><label>Name steht</label><select id="pNamePos">${n.type === 'partner'
+        ? '<option value="top">innen oben</option><option value="bottom">innen unten</option>'
+        : '<option value="top">oberhalb</option><option value="bottom">unterhalb</option>'}</select></div>
       ${delBtn}`;
     bindText($('pName'), v => { n.name = v; });
     $('pNamePos').value = n.namePos || 'top'; $('pNamePos').onchange = e => mutate(() => { n.namePos = e.target.value; });
@@ -664,20 +710,26 @@ function runChecks(){
   if (!m.nodes.length) return out;
   for (const n of m.nodes){
     if (!n.name.trim()) add('warn', `${TYPE_NAME[n.type]} ohne Namen.`, 'node', n.id);
+    if (n.type === 'partner'){
+      // Eine Partnerschaft braucht keine eigene Schnittstelle (Übung 3.3), aber mindestens zwei Partner
+      if (childrenOf(n.id).length < 2) add('warn', `${nodeLabel(n)} fasst weniger als zwei Akteure zusammen. Akteure bzw. Marktsegmente in den Kasten ziehen.`, 'node', n.id);
+      continue;
+    }
     if (!m.ifaces.some(i => i.owner === n.id)) add('warn', `${nodeLabel(n)} hat keine Wertschnittstelle und nimmt an keinem Wertaustausch teil.`, 'node', n.id);
     if (n.type !== 'activity' && !childrenOf(n.id).length) add('info', `${nodeLabel(n)} enthält keine Wertaktivität.`, 'node', n.id);
   }
   for (const itf of m.ifaces){
     const o = N(itf.owner), hasIn = itf.ports.some(p => p.dir === 'in'), hasOut = itf.ports.some(p => p.dir === 'out');
     if (!hasIn || !hasOut) add('error', `Reziprozität verletzt: Die Wertschnittstelle von ${nodeLabel(o)} braucht mindestens einen eingehenden und einen ausgehenden Wertport.`, 'iface', itf.id);
-    const hasActs = o.type !== 'activity' && childrenOf(o.id).length > 0;
+    const hasKids = childrenOf(o.id).length > 0;
     itf.ports.forEach((p, i) => {
       const ex = m.exchanges.filter(e => e.from === p.id || e.to === p.id);
       const what = `Wertport ${i + 1} (${p.dir === 'out' ? 'ausgehend' : 'eingehend'}) von ${nodeLabel(o)}`;
       if (o.type === 'activity'){ if (!ex.length) add('warn', `Offener ${what}: kein Wertaustausch.`, 'iface', itf.id); }
       else {
-        if (!ex.some(e => !isNested(e))) add('warn', `Offener ${what}: kein Wertaustausch mit einem anderen Akteur.`, 'iface', itf.id);
-        if (hasActs && !ex.some(isNested)) add('info', `${what} wird an keine Wertaktivität weitergeführt.`, 'iface', itf.id);
+        if (!ex.some(e => !isInner(e, p.id, o))) add('warn', `Offener ${what}: kein Wertaustausch nach außen.`, 'iface', itf.id);
+        if (hasKids && !ex.some(e => isInner(e, p.id, o))) add(o.type === 'partner' ? 'warn' : 'info',
+          `${what} wird an ${o.type === 'partner' ? 'kein Mitglied der Partnerschaft' : 'keine Wertaktivität'} weitergeführt.`, 'iface', itf.id);
       }
     });
   }
@@ -704,7 +756,7 @@ function runChecks(){
   }
   if (m.stimuli.length) for (const itf of m.ifaces){
     const o = N(itf.owner);
-    const forwarded = itf.ports.some(p => m.exchanges.some(e => (e.from === p.id || e.to === p.id) && isNested(e) && o.type !== 'activity'));
+    const forwarded = itf.ports.some(p => m.exchanges.some(e => (e.from === p.id || e.to === p.id) && isInner(e, p.id, o)));
     if (!forwarded && !adj.has('iface:' + itf.id) ) add('info', `Die Wertschnittstelle von ${nodeLabel(o)} ist in kein Wertszenario eingebunden (kein Verbindungselement).`, 'iface', itf.id);
     else if (!forwarded && !m.conns.some(c => (c.a.kind === 'iface' && c.a.id === itf.id) || (c.b.kind === 'iface' && c.b.id === itf.id))) add('info', `Die Wertschnittstelle von ${nodeLabel(o)} ist in kein Wertszenario eingebunden (kein Verbindungselement).`, 'iface', itf.id);
   }
@@ -766,6 +818,8 @@ $('inlineEdit').addEventListener('blur', () => closeInline(true));
 $('inlineEdit').addEventListener('pointerdown', e => e.stopPropagation());
 
 function editNodeName(n){
+  if (n.type === 'partner') return inlineEdit({x:n.x + 8, y:nameY(n) - 21, value:n.name, size:16, bold:true, width:Math.max(120, n.w - 16),
+    placeholder:'Name der Partnerschaft', commit: v => { const t = N(n.id); if (t) t.name = v.replace(/\n/g, ' ').trim(); }});
   const act = n.type === 'activity';
   inlineEdit({x: n.x + (act ? 2 : -2), y: nameY(n) - (act ? 20 : 21), value:n.name, size: act ? 15 : 16, bold:!act, width:n.w,
     placeholder: act ? 'Was tut der Akteur?' : 'Name', commit: v => { const t = N(n.id); if (t) t.name = v.replace(/\n/g, ' ').trim(); }});
@@ -802,8 +856,13 @@ function buildPalette(){
 function place(kind, p, ev){
   let created = null;
   if (kind === 'actor' || kind === 'segment'){
-    mutate(() => { created = {id:uid('n'), type:kind, name:'', x:snapG(p.x - 130, ev), y:snapG(p.y - 95, ev), w:260, h:190, parent:null, stack:'left'};
-      model.nodes.push(created); sel = {kind:'node', id:created.id}; });
+    const par = partnerAt(p);
+    mutate(() => { created = {id:uid('n'), type:kind, name:'', x:snapG(p.x - 130, ev), y:snapG(p.y - 95, ev), w:260, h:190, parent: par ? par.id : null, stack:'left'};
+      if (par){   // in eine Partnerschaft geklickt: als Mitglied aufnehmen
+        created.x = clamp(created.x, par.x + 40, par.x + par.w - created.w - 20);
+        created.y = clamp(created.y, par.y + 60, par.y + par.h - created.h - 20);
+      }
+      model.nodes.push(created); if (par) growToFit(par); sel = {kind:'node', id:created.id}; });
     setTool('select'); editNodeName(created);
   } else if (kind === 'activity'){
     const par = actorAt(p);
@@ -817,7 +876,7 @@ function place(kind, p, ev){
     setTool('select'); editNodeName(created);
   } else if (kind === 'iface'){
     const hit = nearestEdge(p, model.nodes);
-    if (!hit || hit.d > 40) return toast('Wertschnittstellen sitzen auf dem Rand eines Akteurs oder einer Wertaktivität – bitte nahe an einen Rand klicken.');
+    if (!hit || hit.d > 40) return toast('Wertschnittstellen sitzen auf dem Rand eines Akteurs, einer Partnerschaft oder einer Wertaktivität – bitte nahe an einen Rand klicken.');
     // Portreihenfolge je Seite so wählen, dass gegenüberliegende Schnittstellen ohne Kreuzung zusammenpassen
     const dirs = (hit.side === 'right' || hit.side === 'bottom') ? ['out', 'in'] : ['in', 'out'];
     mutate(() => { created = {id:uid('i'), owner:hit.node.id, side:hit.side, off:Math.round(hit.off / 5) * 5, ports:dirs.map(dir => ({id:uid('p'), dir}))};
@@ -843,8 +902,10 @@ function place(kind, p, ev){
 /* ===================== Zeigerinteraktion ===================== */
 function toModel(e){ const r = svg.getBoundingClientRect(); return {x:(e.clientX - r.left - view.x) / view.k, y:(e.clientY - r.top - view.y) / view.k}; }
 function descendants(id){
-  const acts = childrenOf(id), ids = new Set([id, ...acts.map(a => a.id)]);
-  return {nodes:acts, stims:model.stimuli.filter(s => ids.has(s.parent))};
+  const nodes = [], todo = [id];
+  while (todo.length){ const k = childrenOf(todo.pop()); nodes.push(...k); todo.push(...k.map(c => c.id)); }
+  const ids = new Set([id, ...nodes.map(c => c.id)]);
+  return {nodes, stims:model.stimuli.filter(s => ids.has(s.parent))};
 }
 function childBounds(n){
   let l = Infinity, t = Infinity, r = -Infinity, b = -Infinity;
@@ -877,6 +938,7 @@ svg.addEventListener('pointerdown', e => {
   capture(e);
 
   if (PLACE.has(tool)) return place(tool, p, e);
+  if (tool === 'partner'){ drag = {type:'partnerRect', p0:p, rect:{x:p.x, y:p.y, w:0, h:0}}; return renderOverlay(); }
 
   if (tool === 'exchange'){
     if (kind !== 'port'){ if (!kind){ sel = null; render(); startPan(e); } else toast('Wertaustausch: auf einem Wertport (Dreieck) beginnen und zu einem anderen Wertport ziehen.', true); return; }
@@ -939,9 +1001,14 @@ svg.addEventListener('pointermove', e => {
   switch (drag.type){
     case 'pan': view.x = drag.vx + e.clientX - drag.sx; view.y = drag.vy + e.clientY - drag.sy; return applyView();
     case 'exchange': case 'connect': drag.rubber.x2 = p.x; drag.rubber.y2 = p.y; return renderOverlay();
+    case 'partnerRect': {
+      const a = drag.p0; drag.rect = {x:Math.min(a.x, p.x), y:Math.min(a.y, p.y), w:Math.abs(p.x - a.x), h:Math.abs(p.y - a.y)};
+      return renderOverlay();
+    }
     case 'move': {
       const n = N(drag.id); let nx = snapG(drag.o.x + p.x - drag.p0.x, e), ny = snapG(drag.o.y + p.y - drag.p0.y, e);
-      if (n.parent){ const par = N(n.parent); nx = clamp(nx, par.x, par.x + par.w - n.w); ny = clamp(ny, par.y, par.y + par.h - n.h); }
+      // Akteure dürfen eine Partnerschaft verlassen, Aktivitäten ihren Akteur nicht
+      if (n.type === 'activity'){ const par = N(n.parent); nx = clamp(nx, par.x, par.x + par.w - n.w); ny = clamp(ny, par.y, par.y + par.h - n.h); }
       const dx = nx - drag.o.x, dy = ny - drag.o.y;
       n.x = nx; n.y = ny;
       drag.kids.forEach(k => { k.c.x = k.x + dx; k.c.y = k.y + dy; });
@@ -993,7 +1060,9 @@ function endDrag(e){
     mutate(() => {
       const inf = exInfo(d.from, to);
       let from = d.from, dest = to;
-      if (inf.nested ? (inf.pa.dir === 'out') !== (inf.oa.type === 'activity') : inf.pa.dir === 'in'){ from = to; dest = d.from; }
+      // Weiterführung: ausgehende Werte fließen vom inneren Element nach außen, eingehende umgekehrt
+      const swap = inf.nested ? (inf.pa.dir === 'out') !== (inf.oa.parent === inf.ob.id) : inf.pa.dir === 'in';
+      if (swap){ from = to; dest = d.from; }
       ex = {id:uid('e'), from, to:dest, label:''};
       const fi = ifaceOfPort(from), idx = fi.ports.findIndex(q => q.id === from);
       if (fi.ports.length === 2 && idx === 1) ex.ly = 17;
@@ -1008,6 +1077,40 @@ function endDrag(e){
     const err = checkConn(d.from, b);
     if (err){ renderOverlay(); return toast(err); }
     return mutate(() => { const c = {id:uid('c'), a:d.from, b, style:'straight'}; model.conns.push(c); sel = {kind:'conn', id:c.id}; });
+  }
+  if (d.type === 'partnerRect'){
+    const r = d.rect, framed = r.w > 20 && r.h > 20;
+    const members = framed ? model.nodes.filter(n => isActorLike(n) && !n.parent
+      && n.x >= r.x && n.y >= r.y && n.x + n.w <= r.x + r.w && n.y + n.h <= r.y + r.h) : [];
+    let created;
+    mutate(() => {
+      const box = framed ? {x:snapG(r.x, e), y:snapG(r.y, e), w:Math.max(200, snapG(r.w, e)), h:Math.max(150, snapG(r.h, e))}
+                         : {x:snapG(d.p0.x - 280, e), y:snapG(d.p0.y - 220, e), w:560, h:440};
+      created = {id:uid('n'), type:'partner', name:'', parent:null, ...box};
+      model.nodes.push(created);
+      members.forEach(n => { n.parent = created.id; });
+      if (members.length){   // eng um die Mitglieder legen
+        const bs = members.map(nodeBox);
+        Object.assign(created, {x:Math.min(...bs.map(b => b.l)) - 20, y:Math.min(...bs.map(b => b.t)) - 40, w:0, h:0});
+        growToFit(created);
+      }
+      sel = {kind:'node', id:created.id};
+    });
+    setTool('select'); editNodeName(created);
+    if (!members.length) toast('Leere Partnerschaft angelegt. Akteure oder Marktsegmente hineinziehen, um sie aufzunehmen.', true);
+    return;
+  }
+  if (d.type === 'move'){   // Akteur in eine Partnerschaft hinein- oder aus ihr herausgezogen?
+    const n = N(d.id);
+    if (isActorLike(n)){
+      const par = partnerAt({x:n.x + n.w / 2, y:n.y + n.h / 2}), np = par ? par.id : null;
+      if (np !== (n.parent || null)){
+        const old = n.parent ? N(n.parent) : null;
+        n.parent = np;
+        toast(par ? `${nodeLabel(n)} ist jetzt Mitglied von ${nodeLabel(par)}.` : `${nodeLabel(n)} wurde aus ${nodeLabel(old)} herausgenommen.`, true);
+      }
+      if (par) growToFit(par);
+    }
   }
   if (d.before && snapshot() !== d.before){ undoStack.push(d.before); redoStack = []; }
   render();
@@ -1073,11 +1176,19 @@ function normalize(m){
   for (const k of Object.keys(b)) if (k !== 'seq') b[k] = Array.isArray(m[k]) ? m[k] : [];
   b.seq = Math.max(1, +m.seq || 1);
   const ids = new Set(b.nodes.map(n => n.id));
-  b.nodes.forEach(n => { n.name = n.name || ''; if (n.parent && !ids.has(n.parent)) n.parent = null; });
+  b.nodes = b.nodes.filter(n => n && TYPE_NAME[n.type]);
+  const byId = new Map(b.nodes.map(n => [n.id, n]));
+  b.nodes.forEach(n => {
+    n.name = n.name || '';
+    const par = byId.get(n.parent);
+    // gültige Verschachtelung: Partnerschaft > Akteur/Marktsegment > Wertaktivität
+    const ok = n.type === 'activity' ? isActorLike(par) : n.type === 'partner' ? false : !!par && par.type === 'partner';
+    if (!ok) n.parent = null;
+  });
   b.nodes = b.nodes.filter(n => n.type !== 'activity' || n.parent);
   const nid = new Set(b.nodes.map(n => n.id));
   b.ifaces = b.ifaces.filter(i => nid.has(i.owner) && Array.isArray(i.ports) && i.ports.length);
-  b.stimuli = b.stimuli.filter(s => nid.has(s.parent));
+  b.stimuli = b.stimuli.filter(s => nid.has(s.parent) && byId.get(s.parent).type !== 'partner');
   b.anns = b.anns.filter(a => a.type === 'note'); // Pfeil-/Kreuz-Markierungen aus älteren Dateien gibt es nicht mehr
   const pids = new Set(b.ifaces.flatMap(i => i.ports.map(p => p.id))), iids = new Set(b.ifaces.map(i => i.id)), sids = new Set(b.stimuli.map(s => s.id));
   b.exchanges = b.exchanges.filter(e => pids.has(e.from) && pids.has(e.to));
@@ -1137,6 +1248,8 @@ REGELN DER NOTATION
 - Transaktion = ein Paar zusammengehöriger Wertschnittstellen zweier Elemente. Reziprozität: Jede Transaktion enthält mindestens ein Wertobjekt in jede Richtung (Leistung und Gegenleistung).
 - Bündelung: Mehrere Wertobjekte gehören nur dann in dieselbe Transaktion, wenn sie ausschließlich gemeinsam ausgetauscht werden. Sonst getrennte Transaktionen.
 - Hat ein Akteur Wertaktivitäten, dann ist das Ende der Transaktion die Aktivität (nicht der Akteur). Keine Transaktion zwischen einem Akteur und seiner eigenen Aktivität. Aktivitäten desselben Akteurs dürfen untereinander tauschen.
+- Partnerschaft (Composite Actor): Arbeiten mehrere Akteure offiziell zusammen und definieren ihren Wert gemeinsam (z. B. Produktpartnerschaft, Kooperation), werden sie zu einer Partnerschaft zusammengefasst. Nur verwenden, wenn die Aufgabe eine solche Zusammenarbeit nennt. Bezieht der Kunde die Leistung bei einem der Partner, tauscht er direkt mit diesem Partner (bzw. dessen Aktivität), und die Partner tauschen untereinander (z. B. Zutat gegen Umsatzanteil). Bieten die Partner ihre Leistungen gemeinsam über eine einzige gebündelte Schnittstelle an (Supply-Side Bundling), ist die Partnerschaft selbst das Ende der Transaktion mit dem Kunden; dann gibt jedes Wertobjekt mit "an" an, welches Mitglied (Akteur oder dessen Aktivität) es liefert bzw. erhält.
+- Insourcing/Outsourcing: Führt ein Akteur eine Aktivität selbst aus (Insourcing), ist sie eine eigene Wertaktivität; wird sie von einem Partner ausgeführt (Outsourcing), ist dieser ein eigener Akteur mit eigener Transaktion.
 - Wertszenario: Es beginnt mit einem Start-Stimulus (Bedürfnis, meist beim Kunden) und endet mit Stopp-Stimuli. Innerhalb eines Elements verbinden Verbindungselemente den Stimulus mit einer Transaktion oder zwei Transaktionen miteinander; zwischen den Elementen läuft der Pfad über die Transaktionen. Vom Start muss mindestens ein Stopp erreichbar sein, und jede Transaktion soll im Pfad liegen.
 
 VORGEHEN
@@ -1151,15 +1264,18 @@ FORMAT
     {"id": "kurze_id", "name": "Anzeigename", "typ": "akteur" oder "marktsegment",
      "aktivitaeten": [{"id": "kurze_id", "name": "Anzeigename"}]}
   ],
+  "partnerschaften": [
+    {"id": "kurze_id", "name": "Anzeigename", "mitglieder": ["Akteur-ids"]}
+  ],
   "transaktionen": [
-    {"id": "t1", "a": "id eines Akteurs oder einer Aktivität", "b": "id eines Akteurs oder einer Aktivität",
-     "objekte": [{"name": "Wertobjekt", "von": "a" oder "b"}]}
+    {"id": "t1", "a": "id eines Akteurs, einer Aktivität oder einer Partnerschaft", "b": "ebenso",
+     "objekte": [{"name": "Wertobjekt", "von": "a" oder "b", "an": "nur bei Partnerschaft als a oder b: id des liefernden/empfangenden Mitglieds oder seiner Aktivität"}]}
   ],
   "szenario": [
     {"in": "id des Elements, in dem die Verbindung liegt", "von": "start" oder Transaktions-id, "nach": Transaktions-id oder "stopp"}
   ]
 }
-Alle ids sind eindeutig. "von": "a" bedeutet, das Wertobjekt fließt von a nach b. "in" ist die Aktivität bzw. der Akteur, an dem die genannten Transaktionen enden. Ordne die Akteure in der Liste so, wie sie von links nach rechts stehen sollen.
+Alle ids sind eindeutig. "partnerschaften" weglassen oder leer lassen, wenn es keine gibt. "von": "a" bedeutet, das Wertobjekt fließt von a nach b. "in" ist die Aktivität bzw. der Akteur, an dem die genannten Transaktionen enden (nie eine Partnerschaft). Ordne die Akteure in der Liste so, wie sie von links nach rechts stehen sollen.
 
 BEISPIEL
 Aufgabe: "Eine Bäckerei backt Brot und verkauft es an Kunden. Das Mehl kauft sie bei einer Mühle."
@@ -1195,7 +1311,7 @@ function aiExtract(text){
 function aiBuild(spec){
   const warn = [], str = v => (v == null ? '' : String(v)).trim(), arr = v => Array.isArray(v) ? v : [];
   let seq = 1; const id = p => p + (seq++);
-  const m = emptyModel(), els = new Map(), roots = [], acts = new Map(), rootOfN = new Map();
+  const m = emptyModel(), els = new Map(), roots = [], acts = new Map(), rootOfN = new Map(), partners = [], members = new Map();
   for (const a of arr(spec.akteure)){
     const key = str(a.id) || str(a.name);
     if (!key || els.has(key)){ warn.push(`Akteur „${key || '?'}“ ohne eindeutige id ausgelassen.`); continue; }
@@ -1209,9 +1325,22 @@ function aiBuild(spec){
     }
   }
   if (!roots.length) throw new Error('Die Antwort enthält keine Akteure (Feld „akteure“).');
-  // Akteure in einem Raster anordnen
-  const cols = roots.length <= 3 ? roots.length : Math.ceil(Math.sqrt(roots.length)), cell = new Map();
-  roots.forEach((r, i) => cell.set(r, {c: i % cols, r: Math.floor(i / cols)}));
+  // Partnerschaften (Composite Actors)
+  for (const p of arr(spec.partnerschaften)){
+    const key = str(p && p.id) || str(p && p.name);
+    if (!key || els.has(key)){ warn.push(`Partnerschaft „${key || '?'}“ ohne eindeutige id ausgelassen.`); continue; }
+    const ms = [...new Set(arr(p.mitglieder).map(x => els.get(str(x))))].filter(n => n && n.type !== 'activity' && !n.parent);
+    if (!ms.length){ warn.push(`Partnerschaft „${key}“ hat keine gültigen Mitglieder – ausgelassen.`); continue; }
+    if (ms.length < 2) warn.push(`Partnerschaft „${key}“ hat nur ein Mitglied.`);
+    const pn = {id:id('n'), type:'partner', name: str(p.name) || key, x:0, y:0, w:0, h:0, parent:null};
+    ms.forEach(n => { n.parent = pn.id; });
+    els.set(key, pn); rootOfN.set(pn, pn); partners.push(pn); members.set(pn, ms);
+  }
+  const topOf = n => n.type === 'partner' ? n : (partners.find(p => p.id === n.parent) || n);
+  const tops = []; for (const r of roots){ const t = topOf(r); if (!tops.includes(t)) tops.push(t); }
+  // Akteure bzw. Partnerschaften in einem Raster anordnen
+  const cols = tops.length <= 3 ? tops.length : Math.ceil(Math.sqrt(tops.length)), cell = new Map();
+  tops.forEach((r, i) => cell.set(r, {c: i % cols, r: Math.floor(i / cols)}));
 
   // Transaktionen -> Wertschnittstellen, Wertports, Wertaustausche
   const opp = {left:'right', right:'left', top:'bottom', bottom:'top'}, flip = d => d === 'out' ? 'in' : 'out';
@@ -1226,32 +1355,60 @@ function aiBuild(spec){
     if (!ea || !eb) return warn.push(`Transaktion ${tid}: Element „${!ea ? str(t.a) : str(t.b)}“ ist nicht bekannt – ausgelassen.`);
     const objs = arr(t.objekte).filter(o => o && str(o.name));
     if (!objs.length) return warn.push(`Transaktion ${tid} enthält keine Wertobjekte – ausgelassen.`);
-    const ra = rootOfN.get(ea), rb = rootOfN.get(eb);
-    if (ea === eb || (ra === rb && !(ea.parent && eb.parent))) return warn.push(`Transaktion ${tid}: Ein Akteur tauscht nicht mit sich selbst oder seiner eigenen Wertaktivität – ausgelassen.`);
+    const ra = rootOfN.get(ea), rb = rootOfN.get(eb), actA = ea.type === 'activity', actB = eb.type === 'activity';
+    if (ea === eb || (ra === rb && !(actA && actB))) return warn.push(`Transaktion ${tid}: Ein Akteur tauscht nicht mit sich selbst oder seiner eigenen Wertaktivität – ausgelassen.`);
+    if (ra.parent === rb.id || rb.parent === ra.id) return warn.push(`Transaktion ${tid}: Eine Partnerschaft tauscht nicht mit ihrem eigenen Mitglied; die Weiterführung wird mit „an“ am Wertobjekt angegeben – ausgelassen.`);
     const dirsA = objs.map(o => { const v = str(o.von); return (/^b$/i.test(v) || (v === str(t.b) && v !== str(t.a))) ? 'in' : 'out'; });
     const dirsB = dirsA.map(flip);
+    const ta = topOf(ra), tb = topOf(rb);
     let sideA;
     if (ra === rb) sideA = acts.get(ra).indexOf(ea) < acts.get(ra).indexOf(eb) ? 'bottom' : 'top';
+    else if (ta === tb){ const ms = members.get(ta); sideA = ms.indexOf(ra) < ms.indexOf(rb) ? 'bottom' : 'top'; }   // zwei Partner derselben Partnerschaft
     else {
-      const ca = cell.get(ra), cb = cell.get(rb), dc = cb.c - ca.c, dr = cb.r - ca.r;
+      const ca = cell.get(ta), cb = cell.get(tb), dc = cb.c - ca.c, dr = cb.r - ca.r;
       sideA = (dc && Math.abs(dc) >= Math.abs(dr)) ? (dc > 0 ? 'right' : 'left') : (dr > 0 ? 'bottom' : 'top');
     }
-    const sideB = opp[sideA], chain = [];
-    let peer = 0;
-    if (ra === rb) chain.push(mkIface(ea, sideA, dirsA, eb), mkIface(eb, sideB, dirsB, ea));
+    const sideB = opp[sideA], ac = [], bc = [];
+    if (ra === rb){ ac.push(mkIface(ea, sideA, dirsA, eb)); bc.push(mkIface(eb, sideB, dirsB, ea)); }
     else {
-      if (ea.parent){ chain.push(mkIface(ea, sideA, dirsA, rb)); peer = 1; }
-      const fa = mkIface(ra, sideA, dirsA, rb), fb = mkIface(rb, sideB, dirsB, ra);
-      if (ea.parent) fa.align = chain[0];
-      chain.push(fa, fb);
-      if (eb.parent){ const g = mkIface(eb, sideB, dirsB, ra); fb.align = g; chain.push(g); }
+      if (actA) ac.push(mkIface(ea, sideA, dirsA, rb));
+      const fa = mkIface(ra, sideA, dirsA, rb); if (actA) fa.align = ac[0]; ac.push(fa);
+      const fb = mkIface(rb, sideB, dirsB, ra); bc.push(fb);
+      if (actB){ const g = mkIface(eb, sideB, dirsB, ra); fb.align = g; bc.push(g); }
     }
+    const chain = [...ac, ...bc];
     const first = chain[0].itf, last = chain[chain.length - 1].itf;
     for (const [node, itf] of [[ea, first], [eb, last], [ra, first], [rb, last]]){ const k = node.id + '|' + tid; if (!tIface.has(k)) tIface.set(k, itf); }
+    // Pfad je Wertobjekt von a nach b als [Schnittstelle, Portindex]; peers[j] = Abschnitt mit dem Wertobjekt-Namen
+    const paths = objs.map((o, j) => chain.map(f => [f.itf, j])), peers = objs.map(() => ac.length - 1);
+    // Gemeinsame Schnittstelle einer Partnerschaft: jedes Wertobjekt an das liefernde/empfangende Mitglied weiterführen
+    const forward = (pn, side, dirs, toward, atA) => {
+      const groups = new Map();
+      objs.forEach((o, j) => {
+        const tgt = els.get(str(o.an)), mem = tgt ? rootOfN.get(tgt) : null;
+        if (!mem || mem.parent !== pn.id) return warn.push(`Transaktion ${tid}: Wertobjekt „${str(o.name)}“ nennt mit „an“ kein Mitglied von „${pn.name}“ – nicht weitergeführt.`);
+        if (!groups.has(tgt)) groups.set(tgt, []);
+        groups.get(tgt).push(j);
+      });
+      for (const [tgt, js] of groups){
+        const mem = rootOfN.get(tgt), d = js.map(j => dirs[j]);
+        const fm = mkIface(mem, side, d, toward), inner = [fm];
+        if (tgt.type === 'activity'){ const g = mkIface(tgt, side, d, toward); fm.align = g; inner.unshift(g); }
+        tIface.set(mem.id + '|' + tid, fm.itf); tIface.set(tgt.id + '|' + tid, inner[0].itf);
+        js.forEach((j, k) => {
+          const seg = inner.map(f => [f.itf, k]);   // innen -> Mitglied
+          if (atA){ paths[j] = [...seg, ...paths[j]]; peers[j] += seg.length; }
+          else paths[j] = [...paths[j], ...seg.reverse()];
+        });
+      }
+    };
+    if (ra.type === 'partner') forward(ra, sideA, dirsA, rb, true);
+    if (rb.type === 'partner') forward(rb, sideB, dirsB, ra, false);
     const vertical = sideA === 'top' || sideA === 'bottom', n = objs.length;
     objs.forEach((o, j) => {
-      for (let k = 0; k < chain.length - 1; k++){
-        const pa = chain[k].itf.ports[j].id, pb = chain[k + 1].itf.ports[j].id, fwd = dirsA[j] === 'out';
+      const path = paths[j], peer = peers[j];
+      for (let k = 0; k < path.length - 1; k++){
+        const pa = path[k][0].ports[path[k][1]].id, pb = path[k + 1][0].ports[path[k + 1][1]].id, fwd = dirsA[j] === 'out';
         const ex = {id:id('e'), from: fwd ? pa : pb, to: fwd ? pb : pa, label: k === peer ? str(o.name) : ''};
         if (k === peer){
           if (vertical) ex.ly = Math.round(-7 + (j - (n - 1) / 2) * 20);
@@ -1273,10 +1430,23 @@ function aiBuild(spec){
       r.h = up10(Math.max(as.reduce((s, a) => s + a.h + 50, 50), need(r, ['left', 'right'])));
     } else { r.w = up10(Math.max(190, need(r, ['top', 'bottom']))); r.h = up10(Math.max(150, need(r, ['left', 'right']))); }
   }
-  const cw = Math.max(...roots.map(r => r.w)) + 200, ch = Math.max(...roots.map(r => r.h)) + 170;
+  // Partnerschaft: Mitglieder untereinander, Name innen oben
+  const stackX = n => n.type === 'segment' ? 22 : 0, P_TOP = 70, P_BOT = 40, P_GAP = 100;
+  for (const p of partners){
+    const ms = members.get(p), tot = ms.reduce((s, n) => s + n.h + stackX(n), 0);
+    p.w = up10(Math.max(Math.max(...ms.map(n => n.w + stackX(n))) + 140, need(p, ['top', 'bottom'])));
+    p.h = up10(Math.max(P_TOP + tot + P_GAP * (ms.length - 1) + P_BOT, need(p, ['left', 'right'])));
+  }
+  const cw = Math.max(...tops.map(r => r.w)) + 200, ch = Math.max(...tops.map(r => r.h)) + 170;
+  for (const t of tops){ const c = cell.get(t); t.x = up10(c.c * cw + (cw - t.w) / 2); t.y = up10(c.r * ch + (ch - t.h) / 2); }
+  for (const p of partners){
+    const ms = members.get(p), tot = ms.reduce((s, n) => s + n.h + stackX(n), 0);
+    const gap = ms.length > 1 ? (p.h - P_TOP - P_BOT - tot) / (ms.length - 1) : 0;
+    let y = ms.length > 1 ? p.y + P_TOP : p.y + P_TOP + (p.h - P_TOP - P_BOT - tot) / 2;
+    for (const n of ms){ n.x = up10(p.x + (p.w - n.w) / 2); n.y = up10(y); y += n.h + stackX(n) + gap; }
+  }
   for (const r of roots){
-    const c = cell.get(r), as = acts.get(r);
-    r.x = up10(c.c * cw + (cw - r.w) / 2); r.y = up10(c.r * ch + (ch - r.h) / 2);
+    const as = acts.get(r);
     const gap = (r.h - as.reduce((s, a) => s + a.h, 0)) / (as.length + 1);
     let y = r.y + gap;
     for (const a of as){ a.x = Math.round(r.x + (r.w - a.w) / 2); a.y = Math.round(y); y += a.h + gap; }
@@ -1297,10 +1467,10 @@ function aiBuild(spec){
     for (const f of list) f.itf.off = Math.round(f.c);
   };
   const allActs = roots.flatMap(r => acts.get(r));
-  for (const n of [...allActs, ...roots]) for (const s of ['left', 'right', 'top', 'bottom']) placeSide(n, s);
-  for (const n of [...roots, ...allActs]){
+  for (const n of [...allActs, ...roots, ...partners]) for (const s of ['left', 'right', 'top', 'bottom']) placeSide(n, s);
+  for (const n of [...partners, ...roots, ...allActs]){
     const has = s => ifs.some(f => f.node === n && f.side === s);
-    if (has('top') && !has('bottom')) n.namePos = 'bottom';
+    if (n.type !== 'partner' && has('top') && !has('bottom')) n.namePos = 'bottom';
     m.nodes.push(n);
   }
 
@@ -1311,6 +1481,7 @@ function aiBuild(spec){
   arr(spec.szenario).forEach((c, ci) => {
     const node = els.get(str(c && c.in));
     if (!node) return warn.push(`Szenario-Schritt ${ci + 1}: Element „${str(c && c.in)}“ ist nicht bekannt – ausgelassen.`);
+    if (node.type === 'partner') return warn.push(`Szenario-Schritt ${ci + 1}: Verbindungselemente liegen in einem Akteur oder einer Aktivität, nicht in der Partnerschaft „${node.name}“ – ausgelassen.`);
     const end = v => {
       v = str(v);
       if (/^start/i.test(v)) return {kind:'stim', id:stim(node, 'start').id};
@@ -1324,7 +1495,7 @@ function aiBuild(spec){
     m.conns.push({id:id('c'), a, b, style:'straight'});
   });
   for (const n of m.nodes){
-    const list = m.stimuli.filter(s => s.parent === n.id), inner = n.type !== 'activity' && acts.get(n).length;
+    const list = m.stimuli.filter(s => s.parent === n.id), inner = n.type !== 'activity' && (acts.get(n) || []).length;
     list.forEach((s, i) => {
       if (inner){ s.x = n.x + 28 + i * 46; s.y = n.y + 28; }
       else { s.x = Math.round(n.x + n.w * (i + 1) / (list.length + 1)); s.y = Math.round(n.y + n.h / 2); }
