@@ -172,6 +172,7 @@
       <tr><td>Wertport</td><td>Dreieck in der Schnittstelle; die Richtung zeigt, ob ein Wertobjekt rein- oder rausgeht. Ports rechts unter „Eigenschaften“ hinzufügen, umdrehen, sortieren. Doppelklick dreht einen freien Port um.</td></tr>
       <tr><td>Wertaustausch</td><td>Werkzeug wählen und von Port zu Port ziehen. Zwischen Akteuren: ausgehend → eingehend, mit Wertobjekt als Beschriftung. Zwischen Akteur und eigener Aktivität bzw. Partnerschaft und eigenem Mitglied: gleiche Richtung (Weiterführung).</td></tr>
       <tr><td>Stimulus</td><td>Start (roter Punkt) löst ein Wertszenario aus, Stopp (Punkt mit Ring) beendet es.</td></tr>
+      <tr><td>UND / ODER</td><td>Operatoren im Abhängigkeitspfad. UND (Balken): Alle Zweige treten gemeinsam ein – notwendige Bedingungen. ODER (kleiner Baum): Genau ein Zweig tritt ein (e³value-ODER = exklusives Oder) – optionale Alternativen. In eine Aktivität bzw. einen Akteur setzen, dann den einzelnen Punkt mit dem Auslöser und die Zweig-Punkte mit Wertschnittstellen verbinden. Anzahl und Richtung der Zweige rechts unter „Eigenschaften“.</td></tr>
       <tr><td>Verbindungselement</td><td>Gepunktete Linie innerhalb eines Akteurs: von Stimulus zu Schnittstelle oder von Schnittstelle zu Schnittstelle ziehen.</td></tr>
       <tr><td>Notiz</td><td>Freier Text zum Kommentieren (z. B. „Supply-Side Bundling“).</td></tr>
       <tr><td>KI-Assistent</td><td>Erzeugt aus einer Aufgabenstellung einen Prompt für einen KI-Chat und baut aus dessen Antwort einen Modellentwurf, der automatisch angeordnet und geprüft wird.</td></tr>
@@ -215,6 +216,9 @@ const DIAGRAM_CSS = `
 .e3 .ex-label{font-size:13.5px;text-anchor:middle}
 .e3 .conn{stroke:#000;stroke-width:2.6;stroke-dasharray:2.6 3.4;fill:none}
 .e3 .conn-dot{fill:#000}
+.e3 .gate-bar{stroke:#000;stroke-width:3.5;fill:none}
+.e3 .gate-line{stroke:#000;stroke-width:1.8;fill:none}
+.e3 .gate-dot{fill:#000}
 .e3 .stim-core{fill:#be1e3c;stroke:#000;stroke-width:1.5}
 .e3 .stim-ring{fill:#fff;stroke:#000;stroke-width:1.5}
 .e3 .note-box{fill:#be1e3c;stroke:#000;stroke-width:1.2}
@@ -243,13 +247,17 @@ const TOOLS = [
    icon:'<circle cx="17" cy="13" r="7" fill="#be1e3c" stroke="#000" stroke-width="1.3"/>'},
   {id:'stop', label:'Stopp-Stimulus', key:'2', hint:'In eine Wertaktivität (oder einen Akteur) klicken, um das Ende des Wertszenarios zu setzen.',
    icon:'<circle cx="17" cy="13" r="10" fill="#fff" stroke="#000" stroke-width="1.3"/><circle cx="17" cy="13" r="6.500" fill="#be1e3c" stroke="#000" stroke-width="1.3"/>'},
-  {id:'connect', label:'Verbindungselement', key:'C', hint:'Von einem Stimulus zu einer Wertschnittstelle oder von Schnittstelle zu Schnittstelle ziehen (innerhalb eines Akteurs).',
+  {id:'connect', label:'Verbindungselement', key:'C', hint:'Von einem Stimulus oder Operator-Anschlusspunkt zu einer Wertschnittstelle bzw. von Schnittstelle zu Schnittstelle ziehen (innerhalb eines Akteurs).',
    icon:'<path d="M5 13h24" stroke="#000" stroke-width="2.6" stroke-dasharray="2.6 3.4"/><circle cx="29" cy="13" r="3" fill="#000"/>'},
+  {id:'and', label:'UND-Operator', key:'U', hint:'In eine Wertaktivität bzw. einen Akteur klicken. UND: Alle Zweige treten gemeinsam ein. Danach mit dem Verbindungselement den einzelnen Punkt mit dem Auslöser und die Zweig-Punkte mit den Wertschnittstellen verbinden.',
+   icon:'<circle cx="9" cy="13" r="3" fill="#000"/><path d="M15 4V22" stroke="#000" stroke-width="2.8"/><circle cx="21" cy="7" r="3" fill="#000"/><circle cx="21" cy="19" r="3" fill="#000"/>'},
+  {id:'or', label:'ODER-Operator', key:'O', hint:'In eine Wertaktivität bzw. einen Akteur klicken. ODER (exklusiv): Genau ein Zweig tritt ein. Danach mit dem Verbindungselement den einzelnen Punkt mit dem Auslöser und die Zweig-Punkte mit den Wertschnittstellen verbinden.',
+   icon:'<path d="M6 13H15L25 6M15 13L25 20" stroke="#000" stroke-width="1.6" fill="none"/><circle cx="6" cy="13" r="3" fill="#000"/><circle cx="15" cy="13" r="1.8" fill="#000"/><circle cx="25" cy="6" r="3" fill="#000"/><circle cx="25" cy="20" r="3" fill="#000"/>'},
   {group:'Kommentare'},
   {id:'note', label:'Notiz', key:'N', hint:'Auf die Zeichenfläche klicken, um einen Text zu platzieren.',
    icon:'<text x="17" y="19" font-size="17" font-family="Arial" font-weight="700" text-anchor="middle" fill="#1c2430">T</text>'},
 ];
-const PLACE = new Set(['actor','segment','activity','iface','start','stop','note']);
+const PLACE = new Set(['actor','segment','activity','iface','start','stop','note','and','or']);
 const TYPE_NAME = {actor:'Akteur', segment:'Marktsegment', activity:'Wertaktivität', partner:'Partnerschaft'};
 const isActorLike = n => !!n && (n.type === 'actor' || n.type === 'segment');
 
@@ -258,7 +266,7 @@ const $ = id => document.getElementById(id);
 const svg = $('svg'), content = $('content'), overlay = $('overlay'), wrap = $('canvasWrap');
 $('diagramCss').textContent = DIAGRAM_CSS;
 
-function emptyModel(){ return {seq:1, nodes:[], ifaces:[], exchanges:[], stimuli:[], conns:[], anns:[]}; }
+function emptyModel(){ return {seq:1, nodes:[], ifaces:[], exchanges:[], stimuli:[], gates:[], conns:[], anns:[]}; }
 let model = emptyModel();
 let view = {x:60, y:60, k:1};
 let tool = 'select';
@@ -277,6 +285,8 @@ const snapshot = () => JSON.stringify(model);
 const N = id => model.nodes.find(n => n.id === id);
 const I = id => model.ifaces.find(i => i.id === id);
 const S = id => model.stimuli.find(s => s.id === id);
+const G = id => model.gates.find(g => g.id === id);
+const GATE_NAME = {and:'UND-Operator', or:'ODER-Operator'};
 const ifaceOfPort = pid => model.ifaces.find(i => i.ports.some(p => p.id === pid));
 const portById = pid => { const i = ifaceOfPort(pid); return i && i.ports.find(p => p.id === pid); };
 // Akteursebene eines Elements: Wertaktivität -> ihr Akteur, sonst das Element selbst (Partnerschaften zählen nicht)
@@ -306,12 +316,22 @@ function ifaceGeom(itf){
           outer:{x: cx + out[0] * IF_T / 2, y: cy + out[1] * IF_T / 2}};
 }
 function portPos(pid){ const i = ifaceOfPort(pid); return i ? ifaceGeom(i).ports.find(p => p.id === pid) : null; }
+/* UND-/ODER-Operator: Anschlusspunkt 0 = einzelner Punkt (Verknüpfung), 1..n = Zweige (Konjunktionen bzw. Disjunktionen) */
+const GATE_SP = 24, GATE_R = 4.5, GATE_DIR = {right:[1, 0], down:[0, 1], left:[-1, 0], up:[0, -1]};
+function gatePins(g){
+  const [ux, uy] = GATE_DIR[g.dir] || GATE_DIR.right, vx = -uy, vy = ux;   // u: Richtung der Zweige, v: quer dazu
+  const span = (g.n - 1) * GATE_SP, P = (a, b) => ({x: g.x + ux * a + vx * b, y: g.y + uy * a + vy * b});
+  const pins = [P(g.kind === 'and' ? -11 : -20, 0)];
+  for (let i = 0; i < g.n; i++) pins.push(P(g.kind === 'and' ? 11 : 18, -span / 2 + i * GATE_SP));
+  return {pins, P, span};
+}
 function endCenter(ep){
   if (ep.kind === 'stim'){ const s = S(ep.id); return {x:s.x, y:s.y}; }
+  if (ep.kind === 'gate'){ const ps = gatePins(G(ep.id)).pins; return ps[ep.pin] || ps[0]; }
   const g = ifaceGeom(I(ep.id)); return {x:g.cx, y:g.cy};
 }
 function endPoint(ep, other){
-  if (ep.kind === 'stim') return endCenter(ep);
+  if (ep.kind === 'stim' || ep.kind === 'gate') return endCenter(ep);
   const g = ifaceGeom(I(ep.id)), d = p => Math.hypot(p.x - other.x, p.y - other.y);
   return d(g.inner) <= d(g.outer) ? g.inner : g.outer;
 }
@@ -393,11 +413,14 @@ function checkExchange(aPid, bPid, ignoreId){
   }
   return null;
 }
-const endRoot = ep => ep.kind === 'stim' ? rootOf(S(ep.id).parent) : rootOf(I(ep.id).owner);
-const sameEnd = (a, b) => a.kind === b.kind && a.id === b.id;
+const endRoot = ep => ep.kind === 'stim' ? rootOf(S(ep.id).parent) : ep.kind === 'gate' ? rootOf(G(ep.id).parent) : rootOf(I(ep.id).owner);
+const sameEnd = (a, b) => a.kind === b.kind && a.id === b.id && (a.pin ?? null) === (b.pin ?? null);
+const usesEnd = ep => model.conns.some(c => sameEnd(c.a, ep) || sameEnd(c.b, ep));
 function checkConn(a, b){
   if (sameEnd(a, b)) return 'Start und Ziel sind identisch.';
-  if (a.kind === 'stim' && b.kind === 'stim') return 'Ein Verbindungselement verbindet einen Stimulus mit einer Wertschnittstelle oder zwei Wertschnittstellen.';
+  if (a.kind === 'stim' && b.kind === 'stim') return 'Ein Verbindungselement verbindet einen Stimulus mit einer Wertschnittstelle oder einem Operator, nicht zwei Stimuli.';
+  if (a.kind === 'gate' && b.kind === 'gate' && a.id === b.id) return 'Die Anschlusspunkte eines Operators werden nicht miteinander verbunden.';
+  for (const e of [a, b]) if (e.kind === 'gate' && usesEnd(e)) return 'Dieser Anschlusspunkt des Operators ist bereits verbunden.';
   if (endRoot(a) !== endRoot(b)) return 'Verbindungselemente verlaufen innerhalb eines Akteurs. Zwischen Akteuren fließen Werte über Wertaustausche.';
   if (model.conns.some(c => (sameEnd(c.a, a) && sameEnd(c.b, b)) || (sameEnd(c.a, b) && sameEnd(c.b, a)))) return 'Diese Verbindung besteht bereits.';
   return null;
@@ -424,6 +447,10 @@ function removeStim(id){
   model.conns = model.conns.filter(c => !(c.a.kind === 'stim' && c.a.id === id) && !(c.b.kind === 'stim' && c.b.id === id));
   model.stimuli = model.stimuli.filter(s => s.id !== id);
 }
+function removeGate(id){
+  model.conns = model.conns.filter(c => !(c.a.kind === 'gate' && c.a.id === id) && !(c.b.kind === 'gate' && c.b.id === id));
+  model.gates = model.gates.filter(g => g.id !== id);
+}
 function removeNode(id){
   const n = N(id);
   // Eine Partnerschaft auflösen: Die Mitglieder bleiben als eigenständige Akteure erhalten
@@ -431,6 +458,7 @@ function removeNode(id){
   else childrenOf(id).forEach(c => removeNode(c.id));
   model.ifaces.filter(i => i.owner === id).forEach(i => removeIface(i.id));
   model.stimuli.filter(s => s.parent === id).forEach(s => removeStim(s.id));
+  model.gates.filter(g => g.parent === id).forEach(g => removeGate(g.id));
   model.nodes = model.nodes.filter(n => n.id !== id);
 }
 function deleteSelection(){
@@ -440,6 +468,7 @@ function deleteSelection(){
     if (kind === 'node') removeNode(id);
     else if (kind === 'iface') removeIface(id);
     else if (kind === 'stim') removeStim(id);
+    else if (kind === 'gate') removeGate(id);
     else if (kind === 'exchange') model.exchanges = model.exchanges.filter(e => e.id !== id);
     else if (kind === 'conn') model.conns = model.conns.filter(c => c.id !== id);
     else if (kind === 'ann') model.anns = model.anns.filter(a => a.id !== id);
@@ -521,6 +550,21 @@ function renderCanvas(){
     if (c.a.kind === 'iface') el('circle', {class:'conn-dot', cx:pth.a.x, cy:pth.a.y, r:3.6}, g);
     if (c.b.kind === 'iface') el('circle', {class:'conn-dot', cx:pth.b.x, cy:pth.b.y, r:3.6}, g);
   }
+  for (const gt of model.gates){
+    const {pins, P, span} = gatePins(gt), g = el('g', {'data-kind':'gate', 'data-id':gt.id}, content);
+    const xs = pins.map(q => q.x), ys = pins.map(q => q.y);
+    el('rect', {class:'hit', x:Math.min(...xs) - 9, y:Math.min(...ys) - 9, width:Math.max(...xs) - Math.min(...xs) + 18, height:Math.max(...ys) - Math.min(...ys) + 18}, g);
+    if (gt.kind === 'and'){   // Balken zwischen Verknüpfung und Konjunktionen
+      const a = P(0, -span / 2 - 8), b = P(0, span / 2 + 8);
+      el('line', {class:'gate-bar', x1:a.x, y1:a.y, x2:b.x, y2:b.y}, g);
+    } else {                  // kleiner Baum: Wurzel -> Gabelung -> Blätter
+      const f = P(0, 0);
+      el('line', {class:'gate-line', x1:pins[0].x, y1:pins[0].y, x2:f.x, y2:f.y}, g);
+      for (const q of pins.slice(1)) el('line', {class:'gate-line', x1:f.x, y1:f.y, x2:q.x, y2:q.y}, g);
+      el('circle', {class:'gate-dot', cx:f.x, cy:f.y, r:2.4}, g);
+    }
+    for (const q of pins) el('circle', {class:'gate-dot', cx:q.x, cy:q.y, r:GATE_R}, g);
+  }
   for (const s of model.stimuli){
     const g = el('g', {'data-kind':'stim', 'data-id':s.id}, content);
     if (s.kind === 'stop') el('circle', {class:'stim-ring', cx:s.x, cy:s.y, r:STOP_R}, g);
@@ -567,6 +611,9 @@ function renderOverlay(){
     } else if (sel.kind === 'stim'){
       const s = S(sel.id);
       if (s) el('circle', {class:'sel-outline', cx:s.x, cy:s.y, r:(s.kind === 'stop' ? STOP_R : STIM_R) + 5}, overlay);
+    } else if (sel.kind === 'gate'){
+      const g = content.querySelector(`[data-kind="gate"][data-id="${sel.id}"]`);
+      if (g){ const bb = g.getBBox(); el('rect', {class:'sel-outline', x:bb.x - 4, y:bb.y - 4, width:bb.width + 8, height:bb.height + 8}, overlay); }
     } else if (sel.kind === 'ann'){
       const g = content.querySelector(`[data-kind="ann"][data-id="${sel.id}"]`);
       if (g){ const bb = g.getBBox(); el('rect', {class:'sel-outline', x:bb.x - 5, y:bb.y - 5, width:bb.width + 10, height:bb.height + 10, transform:g.getAttribute('transform')}, overlay); }
@@ -689,6 +736,23 @@ function renderProps(){
     box.innerHTML = `<div class="field"><label>Stimulus</label><select id="pKind"><option value="start">Start-Stimulus (Auslöser)</option><option value="stop">Stopp-Stimulus (Ende)</option></select></div>
       <p class="muted">Liegt in ${esc(nodeLabel(N(s.parent)))}.</p>${delBtn}`;
     $('pKind').value = s.kind; $('pKind').onchange = ev => mutate(() => { s.kind = ev.target.value; });
+  } else if (sel.kind === 'gate'){
+    const gt = G(sel.id); if (!gt){ box.innerHTML = ''; return; }
+    box.innerHTML = `<div class="field"><label>Operator</label><select id="pGKind">
+        <option value="and">UND – alle Zweige treten gemeinsam ein</option><option value="or">ODER – genau ein Zweig tritt ein (exklusiv)</option></select></div>
+      <div class="field"><label>Anzahl Zweige: <b id="pGnVal">${gt.n}</b></label><input type="range" id="pGn" min="2" max="6" step="1" value="${gt.n}" style="width:100%"></div>
+      <div class="field"><label>Zweige zeigen nach</label><select id="pGDir"><option value="right">rechts</option><option value="down">unten</option><option value="left">links</option><option value="up">oben</option></select></div>
+      <p class="muted">Liegt in ${esc(nodeLabel(N(gt.parent)))}. Den einzelnen Punkt mit dem Auslöser verbinden (z. B. Start-Stimulus), die Zweig-Punkte mit den Wertschnittstellen – jeweils mit dem Verbindungselement.</p>${delBtn}`;
+    $('pGKind').value = gt.kind; $('pGKind').onchange = ev => mutate(() => { gt.kind = ev.target.value; });
+    $('pGDir').value = gt.dir || 'right'; $('pGDir').onchange = ev => mutate(() => { gt.dir = ev.target.value; });
+    $('pGn').oninput = ev => { $('pGnVal').textContent = ev.target.value; };
+    $('pGn').onchange = ev => {
+      const n = clamp(+ev.target.value || 2, 2, 6), cut = c => [c.a, c.b].some(e => e.kind === 'gate' && e.id === gt.id && e.pin > n);
+      if (model.conns.some(cut) && !confirm('Die entfernten Zweige sind verbunden. Die zugehörigen Verbindungselemente werden mitgelöscht. Fortfahren?')){
+        ev.target.value = gt.n; $('pGnVal').textContent = gt.n; return;
+      }
+      mutate(() => { model.conns = model.conns.filter(c => !cut(c)); gt.n = n; });
+    };
   } else if (sel.kind === 'ann'){
     const a = model.anns.find(x => x.id === sel.id); if (!a){ box.innerHTML = ''; return; }
     if (a.type === 'note'){
@@ -753,6 +817,14 @@ function runChecks(){
     const r = reach('stim:' + s.id);
     if (s.kind === 'start' && stops.length && !stops.some(t => r.has('stim:' + t.id))) add('error', `Das Wertszenario ab dem Start-Stimulus in ${where} erreicht keinen Stopp-Stimulus.`, 'stim', s.id);
     if (s.kind === 'stop' && starts.length && !starts.some(t => r.has('stim:' + t.id))) add('warn', `Der Stopp-Stimulus in ${where} wird von keinem Start-Stimulus erreicht.`, 'stim', s.id);
+  }
+  // UND-/ODER-Operatoren: alle Anschlusspunkte müssen im Abhängigkeitspfad liegen
+  for (const gt of m.gates){
+    const nm = GATE_NAME[gt.kind], where = nodeLabel(N(gt.parent));
+    const used = pin => m.conns.some(c => [c.a, c.b].some(e => e.kind === 'gate' && e.id === gt.id && e.pin === pin));
+    if (!used(0)) add('warn', `${nm} in ${where}: Der einzelne Anschlusspunkt (Verknüpfung) ist nicht verbunden.`, 'gate', gt.id);
+    const open = []; for (let i = 1; i <= gt.n; i++) if (!used(i)) open.push(i);
+    if (open.length) add('warn', `${nm} in ${where}: ${open.length > 1 ? 'Die Zweige ' + open.join(', ') + ' sind' : 'Zweig ' + open[0] + ' ist'} nicht verbunden.`, 'gate', gt.id);
   }
   if (m.stimuli.length) for (const itf of m.ifaces){
     const o = N(itf.owner);
@@ -888,6 +960,13 @@ function place(kind, p, ev){
     mutate(() => { created = {id:uid('s'), kind, parent:par.id, x:clamp(p.x, par.x + STOP_R, par.x + par.w - STOP_R), y:clamp(p.y, par.y + STOP_R, par.y + par.h - STOP_R)};
       model.stimuli.push(created); sel = {kind:'stim', id:created.id}; });
     setTool('select');
+  } else if (kind === 'and' || kind === 'or'){
+    const par = activityAt(p) || actorAt(p);
+    if (!par) return toast('Ein Operator gehört zum Wertszenario und liegt innerhalb einer Wertaktivität bzw. eines Akteurs – bitte dort hineinklicken.');
+    mutate(() => { created = {id:uid('g'), kind, parent:par.id, n:2, dir:'right',
+      x:clamp(Math.round(p.x), par.x + 30, par.x + par.w - 30), y:clamp(Math.round(p.y), par.y + 30, par.y + par.h - 30)};
+      model.gates.push(created); sel = {kind:'gate', id:created.id}; });
+    setTool('select');
   } else {
     mutate(() => {
       created = {id:uid('a'), type:kind, x:Math.round(p.x), y:Math.round(p.y), rot:0};
@@ -905,12 +984,12 @@ function descendants(id){
   const nodes = [], todo = [id];
   while (todo.length){ const k = childrenOf(todo.pop()); nodes.push(...k); todo.push(...k.map(c => c.id)); }
   const ids = new Set([id, ...nodes.map(c => c.id)]);
-  return {nodes, stims:model.stimuli.filter(s => ids.has(s.parent))};
+  return {nodes, stims:[...model.stimuli.filter(s => ids.has(s.parent)), ...model.gates.filter(g => ids.has(g.parent))]};
 }
 function childBounds(n){
   let l = Infinity, t = Infinity, r = -Infinity, b = -Infinity;
   for (const c of childrenOf(n.id)){ l = Math.min(l, c.x); t = Math.min(t, c.y); r = Math.max(r, c.x + c.w); b = Math.max(b, c.y + c.h); }
-  for (const s of model.stimuli.filter(s => s.parent === n.id)){ l = Math.min(l, s.x - STOP_R); t = Math.min(t, s.y - STOP_R); r = Math.max(r, s.x + STOP_R); b = Math.max(b, s.y + STOP_R); }
+  for (const s of [...model.stimuli, ...model.gates].filter(s => s.parent === n.id)){ l = Math.min(l, s.x - STOP_R); t = Math.min(t, s.y - STOP_R); r = Math.max(r, s.x + STOP_R); b = Math.max(b, s.y + STOP_R); }
   return {l, t, r, b};
 }
 function capture(e){ try { svg.setPointerCapture(e.pointerId); } catch (err){} }
@@ -921,7 +1000,13 @@ function portNear(p){
   for (const itf of model.ifaces) for (const q of ifaceGeom(itf).ports){ const d = Math.hypot(q.x - p.x, q.y - p.y); if (d < 15 && (!best || d < best.d)) best = {id:q.id, d}; }
   return best && best.id;
 }
+function nearestPin(gt, p){
+  let best = 0, bd = Infinity;
+  gatePins(gt).pins.forEach((q, i) => { const d = Math.hypot(q.x - p.x, q.y - p.y); if (d < bd){ bd = d; best = i; } });
+  return best;
+}
 function endNear(p){
+  for (const gt of model.gates){ const i = nearestPin(gt, p), q = gatePins(gt).pins[i]; if (Math.hypot(q.x - p.x, q.y - p.y) < 10) return {kind:'gate', id:gt.id, pin:i}; }
   for (const s of model.stimuli) if (Math.hypot(s.x - p.x, s.y - p.y) < STOP_R + 5) return {kind:'stim', id:s.id};
   for (const itf of model.ifaces){ const g = ifaceGeom(itf); if (Math.abs(p.x - g.cx) < g.w / 2 + 7 && Math.abs(p.y - g.cy) < g.h / 2 + 7) return {kind:'iface', id:itf.id}; }
   return null;
@@ -948,10 +1033,13 @@ svg.addEventListener('pointerdown', e => {
     return renderOverlay();
   }
   if (tool === 'connect'){
-    const a = kind === 'stim' ? {kind:'stim', id} : kind === 'iface' ? {kind:'iface', id} : kind === 'port' ? {kind:'iface', id:ifaceOfPort(id).id} : null;
-    if (!a){ if (!kind){ sel = null; render(); startPan(e); } else toast('Verbindungselement: auf einem Stimulus oder einer Wertschnittstelle beginnen.', true); return; }
+    const a = kind === 'stim' ? {kind:'stim', id} : kind === 'iface' ? {kind:'iface', id} : kind === 'port' ? {kind:'iface', id:ifaceOfPort(id).id}
+      : kind === 'gate' ? {kind:'gate', id, pin:nearestPin(G(id), p)} : null;
+    if (!a){ if (!kind){ sel = null; render(); startPan(e); } else toast('Verbindungselement: auf einem Stimulus, einem Operator-Punkt oder einer Wertschnittstelle beginnen.', true); return; }
+    if (a.kind === 'gate' && usesEnd(a)) return toast('Dieser Anschlusspunkt des Operators ist bereits verbunden.');
     const c = endCenter(a), targets = [];
     for (const s of model.stimuli){ const b = {kind:'stim', id:s.id}; if (!checkConn(a, b)) targets.push({x:s.x, y:s.y, r:STOP_R + 3}); }
+    for (const gt of model.gates) gatePins(gt).pins.forEach((q, i) => { if (!checkConn(a, {kind:'gate', id:gt.id, pin:i})) targets.push({x:q.x, y:q.y, r:8}); });
     for (const itf of model.ifaces){ const b = {kind:'iface', id:itf.id}; if (!checkConn(a, b)){ const g = ifaceGeom(itf); targets.push({x:g.cx, y:g.cy, r:14}); } }
     drag = {type:'connect', from:a, targets, rubber:{x1:c.x, y1:c.y, x2:p.x, y2:p.y}};
     return renderOverlay();
@@ -984,6 +1072,8 @@ svg.addEventListener('pointerdown', e => {
     sel = {kind:'iface', id:iid}; drag = {type:'iface', id:iid, p0:p, gx:g0.cx - p.x, gy:g0.cy - p.y, moved:false, before};
   } else if (kind === 'stim'){
     const s = S(id); sel = {kind:'stim', id}; drag = {type:'stim', id, dx:s.x - p.x, dy:s.y - p.y, before};
+  } else if (kind === 'gate'){
+    const g = G(id); sel = {kind:'gate', id}; drag = {type:'gate', id, dx:g.x - p.x, dy:g.y - p.y, before};
   } else if (kind === 'exchange'){
     const ex = model.exchanges.find(x => x.id === id);
     sel = {kind:'exchange', id};
@@ -1032,6 +1122,12 @@ svg.addEventListener('pointermove', e => {
       drag.moved = true;
       const itf = I(drag.id), hit = nearestEdge({x:p.x + drag.gx, y:p.y + drag.gy}, [N(itf.owner)]);
       itf.side = hit.side; itf.off = e.altKey ? Math.round(hit.off) : Math.round(hit.off / 5) * 5;
+      break;
+    }
+    case 'gate': {
+      const g = G(drag.id), par = N(g.parent);
+      g.x = clamp(Math.round(p.x + drag.dx), par.x + 15, par.x + par.w - 15);
+      g.y = clamp(Math.round(p.y + drag.dy), par.y + 15, par.y + par.h - 15);
       break;
     }
     case 'stim': {
@@ -1192,7 +1288,10 @@ function normalize(m){
   b.anns = b.anns.filter(a => a.type === 'note'); // Pfeil-/Kreuz-Markierungen aus älteren Dateien gibt es nicht mehr
   const pids = new Set(b.ifaces.flatMap(i => i.ports.map(p => p.id))), iids = new Set(b.ifaces.map(i => i.id)), sids = new Set(b.stimuli.map(s => s.id));
   b.exchanges = b.exchanges.filter(e => pids.has(e.from) && pids.has(e.to));
-  const okEnd = ep => ep && (ep.kind === 'stim' ? sids.has(ep.id) : iids.has(ep.id));
+  b.gates = b.gates.filter(g => g && (g.kind === 'and' || g.kind === 'or') && nid.has(g.parent) && byId.get(g.parent).type !== 'partner');
+  b.gates.forEach(g => { g.n = clamp(Math.round(+g.n || 2), 2, 6); if (!GATE_DIR[g.dir]) g.dir = 'right'; g.x = +g.x || 0; g.y = +g.y || 0; });
+  const gmap = new Map(b.gates.map(g => [g.id, g]));
+  const okEnd = ep => ep && (ep.kind === 'stim' ? sids.has(ep.id) : ep.kind === 'gate' ? gmap.has(ep.id) && ep.pin >= 0 && ep.pin <= gmap.get(ep.id).n : iids.has(ep.id));
   b.conns = b.conns.filter(c => okEnd(c.a) && okEnd(c.b));
   // Zähler über alle vorhandenen IDs anheben
   const all = JSON.stringify(b).match(/"[a-z](\d+)"/g) || [];
@@ -1250,6 +1349,7 @@ REGELN DER NOTATION
 - Hat ein Akteur Wertaktivitäten, dann ist das Ende der Transaktion die Aktivität (nicht der Akteur). Keine Transaktion zwischen einem Akteur und seiner eigenen Aktivität. Aktivitäten desselben Akteurs dürfen untereinander tauschen.
 - Partnerschaft (Composite Actor): Arbeiten mehrere Akteure offiziell zusammen und definieren ihren Wert gemeinsam (z. B. Produktpartnerschaft, Kooperation), werden sie zu einer Partnerschaft zusammengefasst. Nur verwenden, wenn die Aufgabe eine solche Zusammenarbeit nennt. Bezieht der Kunde die Leistung bei einem der Partner, tauscht er direkt mit diesem Partner (bzw. dessen Aktivität), und die Partner tauschen untereinander (z. B. Zutat gegen Umsatzanteil). Bieten die Partner ihre Leistungen gemeinsam über eine einzige gebündelte Schnittstelle an (Supply-Side Bundling), ist die Partnerschaft selbst das Ende der Transaktion mit dem Kunden; dann gibt jedes Wertobjekt mit "an" an, welches Mitglied (Akteur oder dessen Aktivität) es liefert bzw. erhält.
 - Insourcing/Outsourcing: Führt ein Akteur eine Aktivität selbst aus (Insourcing), ist sie eine eigene Wertaktivität; wird sie von einem Partner ausgeführt (Outsourcing), ist dieser ein eigener Akteur mit eigener Transaktion.
+- UND-/ODER-Operatoren (Abhängigkeitspfad): Löst ein Ereignis mehrere Transaktionen gemeinsam aus (alle notwendig, z. B. Kunde bezahlt das Essen UND sammelt dabei Punkte), verzweigt der Szenario-Schritt mit einem UND-Operator. Tritt genau eine von mehreren Alternativen ein (z. B. Kauf je nach Wunsch beim Spielwaren- ODER beim Buchhändler, Abholung ODER Lieferung), mit einem ODER-Operator (e3value-ODER = exklusives Oder). Eine optionale Zusatzleistung ist ein ODER zwischen "nur Grundleistung" und einem verschachtelten UND aus Grundleistung und Zusatzleistung. Operatoren liegen in dem Element, in dem verzweigt wird (meist direkt nach dem Start-Stimulus oder einer eingehenden Transaktion). Der Abhängigkeitspfad ist azyklisch.
 - Wertszenario: Es beginnt mit einem Start-Stimulus (Bedürfnis, meist beim Kunden) und endet mit Stopp-Stimuli. Innerhalb eines Elements verbinden Verbindungselemente den Stimulus mit einer Transaktion oder zwei Transaktionen miteinander; zwischen den Elementen läuft der Pfad über die Transaktionen. Vom Start muss mindestens ein Stopp erreichbar sein, und jede Transaktion soll im Pfad liegen.
 
 VORGEHEN
@@ -1272,9 +1372,11 @@ FORMAT
      "objekte": [{"name": "Wertobjekt", "von": "a" oder "b", "an": "nur bei Partnerschaft als a oder b: id des liefernden/empfangenden Mitglieds oder seiner Aktivität"}]}
   ],
   "szenario": [
-    {"in": "id des Elements, in dem die Verbindung liegt", "von": "start" oder Transaktions-id, "nach": Transaktions-id oder "stopp"}
+    {"in": "id des Elements, in dem die Verbindung liegt", "von": "start" oder Transaktions-id, "nach": Transaktions-id oder "stopp"},
+    {"id": "op1", "in": "id des Elements", "operator": "und" oder "oder", "von": "start" oder Transaktions-id, "nach": ["mindestens zwei Transaktions-ids oder ids weiterer Operatoren"]}
   ]
 }
+Ein Operator-Schritt hat eine eigene id und in "nach" die Zweige. Ein Zweig darf die id eines weiteren Operators im selben Element sein (verschachtelt); dieser Operator-Schritt hat dann kein "von".
 Alle ids sind eindeutig. "partnerschaften" weglassen oder leer lassen, wenn es keine gibt. "von": "a" bedeutet, das Wertobjekt fließt von a nach b. "in" ist die Aktivität bzw. der Akteur, an dem die genannten Transaktionen enden (nie eine Partnerschaft). Ordne die Akteure in der Liste so, wie sie von links nach rechts stehen sollen.
 
 BEISPIEL
@@ -1475,24 +1577,50 @@ function aiBuild(spec){
   }
 
   // Wertszenario: Stimuli und Verbindungselemente
-  const stims = new Map();
+  const stims = new Map(), gateOf = new Map(), gateById = new Map();
   const stim = (node, kind) => { const k = node.id + '|' + kind; if (!stims.has(k)){ const s = {id:id('s'), kind, parent:node.id, x:0, y:0}; m.stimuli.push(s); stims.set(k, s); } return stims.get(k); };
-  const same = (a, b) => a.kind === b.kind && a.id === b.id;
-  arr(spec.szenario).forEach((c, ci) => {
-    const node = els.get(str(c && c.in));
-    if (!node) return warn.push(`Szenario-Schritt ${ci + 1}: Element „${str(c && c.in)}“ ist nicht bekannt – ausgelassen.`);
+  const same = (a, b) => a.kind === b.kind && a.id === b.id && (a.pin ?? null) === (b.pin ?? null);
+  const steps = arr(spec.szenario).filter(c => c && typeof c === 'object');
+  const branchesOf = c => Array.isArray(c.nach) ? c.nach : Array.isArray(c.von) ? c.von : [];
+  // 1. UND-/ODER-Operatoren anlegen (Schritte mit "operator" bzw. einer Liste als Zweige)
+  steps.forEach((c, ci) => {
+    const node = els.get(str(c.in)), many = branchesOf(c);
+    if (!node || node.type === 'partner' || many.length < 2) return;
+    if (many.length > 6) warn.push(`Szenario-Schritt ${ci + 1}: Ein Operator hat höchstens 6 Zweige – weitere ausgelassen.`);
+    const g = {id:id('g'), kind: /^(oder|or|xor)$/i.test(str(c.operator)) ? 'or' : 'and', parent:node.id, n:Math.min(6, many.length), dir:'right', x:0, y:0};
+    m.gates.push(g); gateOf.set(c, g); if (str(c.id)) gateById.set(str(c.id), g);
+  });
+  // 2. Verbindungselemente
+  steps.forEach((c, ci) => {
+    const node = els.get(str(c.in));
+    if (!node) return warn.push(`Szenario-Schritt ${ci + 1}: Element „${str(c.in)}“ ist nicht bekannt – ausgelassen.`);
     if (node.type === 'partner') return warn.push(`Szenario-Schritt ${ci + 1}: Verbindungselemente liegen in einem Akteur oder einer Aktivität, nicht in der Partnerschaft „${node.name}“ – ausgelassen.`);
     const end = v => {
       v = str(v);
       if (/^start/i.test(v)) return {kind:'stim', id:stim(node, 'start').id};
       if (/^(stopp?|ende?)$/i.test(v)) return {kind:'stim', id:stim(node, 'stop').id};
+      if (gateById.has(v)){ const g = gateById.get(v); return g.parent === node.id ? {kind:'gate', id:g.id, pin:0} : null; }   // verschachtelter Operator
       const itf = tIface.get(node.id + '|' + v); return itf ? {kind:'iface', id:itf.id} : null;
     };
-    const a = end(c.von), b = end(c.nach);
-    if (!a || !b) return warn.push(`Szenario-Schritt ${ci + 1}: Transaktion „${!a ? str(c.von) : str(c.nach)}“ endet nicht an „${str(c.in)}“ – ausgelassen.`);
-    if (same(a, b) || (a.kind === 'stim' && b.kind === 'stim')) return warn.push(`Szenario-Schritt ${ci + 1}: Ein Verbindungselement braucht mindestens eine Transaktion als Ende – ausgelassen.`);
-    if (m.conns.some(x => (same(x.a, a) && same(x.b, b)) || (same(x.a, b) && same(x.b, a)))) return;
-    m.conns.push({id:id('c'), a, b, style:'straight'});
+    const fail = v => warn.push(`Szenario-Schritt ${ci + 1}: „${str(v)}“ endet nicht an „${str(c.in)}“ – ausgelassen.`);
+    const link = (a, b) => {
+      if (same(a, b) || (a.kind === 'stim' && b.kind === 'stim')) return warn.push(`Szenario-Schritt ${ci + 1}: Ein Verbindungselement braucht mindestens eine Transaktion oder einen Operator als Ende – ausgelassen.`);
+      if (m.conns.some(x => (same(x.a, a) && same(x.b, b)) || (same(x.a, b) && same(x.b, a)))) return;
+      if ([a, b].some(e => e.kind === 'gate' && m.conns.some(x => same(x.a, e) || same(x.b, e)))) return warn.push(`Szenario-Schritt ${ci + 1}: Ein Anschlusspunkt eines Operators ist schon verbunden – ausgelassen.`);
+      m.conns.push({id:id('c'), a, b, style:'straight'});
+    };
+    const g = gateOf.get(c);
+    if (g){
+      const fanOut = Array.isArray(c.nach), one = fanOut ? c.von : c.nach;
+      // Der einzelne Punkt verbindet zum Auslöser; ein verschachtelter Operator wird vom übergeordneten Zweig angeschlossen
+      if (str(one) && !gateById.has(str(one))){ const r = end(one); if (r) link(r, {kind:'gate', id:g.id, pin:0}); else fail(one); }
+      branchesOf(c).slice(0, 6).forEach((v, i) => { const e = end(v); if (e) link({kind:'gate', id:g.id, pin:i + 1}, e); else fail(v); });
+      return;
+    }
+    const von = Array.isArray(c.von) ? c.von[0] : c.von, nach = Array.isArray(c.nach) ? c.nach[0] : c.nach;
+    const a = end(von), b = end(nach);
+    if (!a || !b) return fail(!a ? von : nach);
+    link(a, b);
   });
   for (const n of m.nodes){
     const list = m.stimuli.filter(s => s.parent === n.id), inner = n.type !== 'activity' && (acts.get(n) || []).length;
@@ -1500,6 +1628,52 @@ function aiBuild(spec){
       if (inner){ s.x = n.x + 28 + i * 46; s.y = n.y + 28; }
       else { s.x = Math.round(n.x + n.w * (i + 1) / (list.length + 1)); s.y = Math.round(n.y + n.h / 2); }
     });
+  }
+  // Operatoren zwischen Auslöser und Zweigen platzieren, Zweige nach Lage sortieren (keine Kreuzungen)
+  if (m.gates.length){
+    const nodeById = new Map(m.nodes.map(n => [n.id, n])), ifById = new Map(m.ifaces.map(i => [i.id, i]));
+    const ifPos = itf => { const o = nodeById.get(itf.owner);
+      return itf.side === 'left' ? {x:o.x, y:o.y + itf.off} : itf.side === 'right' ? {x:o.x + o.w, y:o.y + itf.off}
+           : itf.side === 'top' ? {x:o.x + itf.off, y:o.y} : {x:o.x + itf.off, y:o.y + o.h}; };
+    const gById = new Map(m.gates.map(g => [g.id, g]));
+    const posOf = ep => ep.kind === 'stim' ? m.stimuli.find(s => s.id === ep.id) : ep.kind === 'iface' ? ifPos(ifById.get(ep.id)) : gById.get(ep.id);
+    const isPin = (e, g, pin) => e.kind === 'gate' && e.id === g.id && (pin == null || e.pin === pin);
+    const other = (c, g) => isPin(c.a, g) ? c.b : c.a;
+    const rootEnd = g => { const c = m.conns.find(c => isPin(c.a, g, 0) || isPin(c.b, g, 0)); return c ? other(c, g) : null; };
+    const branchConns = g => m.conns.filter(c => [c.a, c.b].some(e => isPin(e, g) && e.pin > 0));
+    const depth = g => { let d = 0, r = rootEnd(g); while (r && r.kind === 'gate' && d < 10){ d++; r = rootEnd(gById.get(r.id)); } return d; };
+    for (const par of m.nodes){
+      const gs = m.gates.filter(g => g.parent === par.id && branchConns(g).length); if (!gs.length) continue;
+      // Richtung: vom Auslöser des obersten Operators zu allen Endpunkten (Schnittstellen/Stimuli) der Zweige
+      const top = gs.find(g => depth(g) === 0) || gs[0], ends = [];
+      gs.forEach(g => branchConns(g).forEach(c => { const e = other(c, g); if (e.kind !== 'gate') ends.push(posOf(e)); }));
+      if (!ends.length) continue;
+      const B = {x: ends.reduce((s, q) => s + q.x, 0) / ends.length, y: ends.reduce((s, q) => s + q.y, 0) / ends.length};
+      const re = rootEnd(top); let R = re && re.kind !== 'gate' ? posOf(re) : {x:B.x - 140, y:B.y};
+      const dir = Math.abs(B.x - R.x) >= Math.abs(B.y - R.y) ? (B.x >= R.x ? 'right' : 'left') : (B.y >= R.y ? 'down' : 'up');
+      const [ux, uy] = GATE_DIR[dir], vx = -uy, vy = ux, maxD = Math.max(...gs.map(depth)), need = 70 * (maxD + 2);
+      // Start-Stimulus weiter nach außen rücken, damit die Operatoren Platz haben
+      if (re && re.kind === 'stim' && (B.x - R.x) * ux + (B.y - R.y) * uy < need){
+        const s = posOf(re);
+        s.x = Math.round(clamp(B.x - ux * need, par.x + STOP_R + 6, par.x + par.w - STOP_R - 6));
+        s.y = Math.round(clamp(B.y - uy * need + (s.y - B.y) * Math.abs(ux), par.y + STOP_R + 6, par.y + par.h - STOP_R - 6));
+        R = s;
+      }
+      const Ru = R.x * ux + R.y * uy, L = (B.x - R.x) * ux + (B.y - R.y) * uy;
+      // tiefste Operatoren zuerst, damit übergeordnete die Lage ihrer verschachtelten Operatoren kennen
+      for (const g of [...gs].sort((a, b) => depth(b) - depth(a))){
+        const bp = branchConns(g).map(c => { const e = other(c, g); return e.kind === 'gate' ? gById.get(e.id) : posOf(e); });
+        const perp = bp.reduce((s, q) => s + q.x * vx + q.y * vy, 0) / bp.length, along = Ru + L * (depth(g) + 1) / (maxD + 2);
+        g.dir = dir;
+        g.x = Math.round(clamp(ux * along + vx * perp, par.x + 30, par.x + par.w - 30));
+        g.y = Math.round(clamp(uy * along + vy * perp, par.y + 30, par.y + par.h - 30));
+      }
+      // Zweige nach Lage sortieren, damit sich die Verbindungselemente nicht kreuzen
+      for (const g of gs){
+        const bcs = branchConns(g), t = c => { const e = other(c, g), q = e.kind === 'gate' ? gById.get(e.id) : posOf(e); return q.x * vx + q.y * vy; };
+        bcs.map(c => ({c, t:t(c)})).sort((p, q) => p.t - q.t).forEach((o, i) => { (isPin(o.c.a, g) ? o.c.a : o.c.b).pin = i + 1; });
+      }
+    }
   }
   return {model:m, title:str(spec.titel), warn};
 }
