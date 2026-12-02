@@ -167,10 +167,10 @@
       <tr><td>Akteur</td><td>Ökonomisch unabhängige Einheit (Rechteck). Name per Doppelklick ändern.</td></tr>
       <tr><td>Marktsegment</td><td>Mehrere gleich behandelte Akteure (gestapelte Rechtecke).</td></tr>
       <tr><td>Partnerschaft</td><td>Composite Actor: Mehrere Akteure bzw. Marktsegmente arbeiten zusammen und definieren ihren Wert gemeinsam (hellblauer Kasten). Mit dem Werkzeug einen Rahmen um die Partner ziehen; Akteure lassen sich hinein- und herausziehen. Kunden können direkt mit einem Partner tauschen oder über eine gemeinsame Wertschnittstelle auf dem Rand der Partnerschaft, deren Wertports an die Partner weitergeführt werden (gleiche Richtung).</td></tr>
-      <tr><td>Wertaktivität</td><td>Aufgabe eines Akteurs (abgerundetes Rechteck) – wird in einen Akteur gesetzt.</td></tr>
+      <tr><td>Wertaktivität</td><td>Jeder Akteur und jedes Marktsegment braucht mindestens eine Wertaktivität (die Modellprüfung meldet sonst einen Fehler).Aufgabe eines Akteurs (abgerundetes Rechteck) – wird in einen Akteur gesetzt.</td></tr>
       <tr><td>Wertschnittstelle</td><td>Bündelt Wertports und drückt Reziprozität aus. Auf den Rand eines Akteurs oder einer Aktivität klicken; sie rastet dort ein und lässt sich am Rand entlang verschieben.</td></tr>
       <tr><td>Wertport</td><td>Dreieck in der Schnittstelle; die Richtung zeigt, ob ein Wertobjekt rein- oder rausgeht. Ports rechts unter „Eigenschaften“ hinzufügen, umdrehen, sortieren. Doppelklick dreht einen freien Port um.</td></tr>
-      <tr><td>Wertaustausch</td><td>Werkzeug wählen und von Port zu Port ziehen. Zwischen Akteuren: ausgehend → eingehend, mit Wertobjekt als Beschriftung. Zwischen Akteur und eigener Aktivität bzw. Partnerschaft und eigenem Mitglied: gleiche Richtung (Weiterführung).</td></tr>
+      <tr><td>Wertaustausch</td><td>Werkzeug wählen und von Port zu Port ziehen. Zwischen Akteuren: ausgehend → eingehend, mit Wertobjekt als Beschriftung. Zwischen Akteur und eigener Aktivität bzw. Partnerschaft und eigenem Mitglied: gleiche Richtung (Weiterführung). Unter „Eigenschaften“ lässt sich der Linienverlauf zwischen gerade und rechtwinklig (90°-Knicke) umschalten – einzeln oder für alle.</td></tr>
       <tr><td>Stimulus</td><td>Start (roter Punkt) löst ein Wertszenario aus, Stopp (Punkt mit Ring) beendet es.</td></tr>
       <tr><td>UND / ODER</td><td>Operatoren im Abhängigkeitspfad. UND (Balken): Alle Zweige treten gemeinsam ein – notwendige Bedingungen. ODER (kleiner Baum): Genau ein Zweig tritt ein (e³value-ODER = exklusives Oder) – optionale Alternativen. In eine Aktivität bzw. einen Akteur setzen, dann den einzelnen Punkt mit dem Auslöser und die Zweig-Punkte mit Wertschnittstellen verbinden. Anzahl und Richtung der Zweige rechts unter „Eigenschaften“.</td></tr>
       <tr><td>Verbindungselement</td><td>Gepunktete Linie innerhalb eines Akteurs: von Stimulus zu Schnittstelle oder von Schnittstelle zu Schnittstelle ziehen.</td></tr>
@@ -193,6 +193,7 @@
     <details id="aiPromptBox"><summary>Prompt anzeigen</summary><textarea id="aiPrompt" class="code" rows="8" readonly></textarea></details>
     <h4>3. Antwort der KI hier einfügen</h4>
     <textarea id="aiAnswer" class="code" rows="6" placeholder="Antwort der KI (JSON) hier einfügen …" spellcheck="false"></textarea>
+    <label style="display:flex;gap:8px;align-items:center;margin-top:8px;font-size:13px"><input type="checkbox" id="aiOrtho"> Wertaustausche rechtwinklig zeichnen (90°-Knicke statt gerader Linien)</label>
     <div id="aiMsg"></div>
     <div class="foot"><button class="btn" id="aiClose">Schließen</button><button class="btn primary" id="aiApply">Modell erzeugen</button></div>
   </div>
@@ -489,9 +490,61 @@ function multiText(parent, lines, attrs, lh){
   lines.forEach((ln, i) => el('tspan', {x: attrs.x, dy: i ? lh : 0}, t, ln || ' '));
   return t;
 }
-function exLabelPos(e){
+/* Linienverlauf eines Wertaustauschs: gerade oder rechtwinklig (90°-Knicke, nur wenn die Ports nicht ohnehin fluchten).
+   Gebündelte Linien knicken versetzt, damit sie sich nicht überlagern; die Beschriftung sitzt auf einem waagerechten Abschnitt. */
+const EX_GAP = 16;
+let bends = new Map();   // Wertaustausch-id -> Lage des mittleren Abschnitts (wird bei jedem Zeichnen neu verteilt)
+function exShape(e){
   const a = portPos(e.from), b = portPos(e.to);
-  return {x: (a.x + b.x) / 2 + (e.lx || 0), y: (a.y + b.y) / 2 + (e.ly == null ? -7 : e.ly)};
+  if (e.route !== 'ortho' || Math.abs(a.x - b.x) < 2 || Math.abs(a.y - b.y) < 2) return {a, b, kind:'straight'};
+  const sa = ifaceOfPort(e.from).side, sb = ifaceOfPort(e.to).side;
+  const hA = sa === 'left' || sa === 'right', hB = sb === 'left' || sb === 'right';
+  return {a, b, kind: hA && hB ? 'hvh' : !hA && !hB ? 'vhv' : hA ? 'hv' : 'vh'};
+}
+/* Knickstellen verteilen: Linien, deren Zwischenräume sich überschneiden, bekommen getrennte Bahnen.
+   Reihenfolge so, dass abwärts laufende Linien von oben weiter außen knicken (und umgekehrt) – das vermeidet Kreuzungen. */
+function computeBends(){
+  const res = new Map();
+  for (const [kind, ax, cx] of [['hvh', 'x', 'y'], ['vhv', 'y', 'x']]){
+    const items = model.exchanges.map(e => ({e, s:exShape(e)})).filter(o => o.s.kind === kind).map(o => {
+      const {a, b} = o.s, L = a[ax] <= b[ax] ? a : b, R = L === a ? b : a;
+      return {id:o.e.id, lo:L[ax], hi:R[ax], key: R[cx] >= L[cx] ? -L[cx] : L[cx]};
+    });
+    items.sort((p, q) => p.lo - q.lo);
+    const groups = [];
+    for (const it of items){ const g = groups[groups.length - 1]; if (g && it.lo < g.end){ g.items.push(it); g.lo = Math.max(g.lo, it.lo); g.hi = Math.min(g.hi, it.hi); g.end = Math.max(g.end, it.hi); } else groups.push({items:[it], lo:it.lo, hi:it.hi, end:it.hi}); }
+    for (const g of groups){
+      const lo = g.lo + 14, hi = g.hi - 14, n = g.items.length;
+      if (hi <= lo){ g.items.forEach(it => res.set(it.id, Math.round((it.lo + it.hi) / 2))); continue; }
+      const gap = Math.min(EX_GAP, (hi - lo) / Math.max(1, n - 1)), mid = (lo + hi) / 2;
+      g.items.sort((p, q) => p.key - q.key).forEach((it, k) => res.set(it.id, Math.round(mid + (k - (n - 1) / 2) * gap)));
+    }
+  }
+  return res;
+}
+function exRoute(e){
+  const {a, b, kind} = exShape(e);
+  if (kind === 'hvh'){        // waagerecht – senkrecht – waagerecht
+    const mx = bends.has(e.id) ? bends.get(e.id) : Math.round((a.x + b.x) / 2);
+    const lab = Math.abs(mx - a.x) >= Math.abs(b.x - mx) ? {x:(a.x + mx) / 2, y:a.y} : {x:(mx + b.x) / 2, y:b.y};
+    return {a, b, d:`M${a.x} ${a.y}H${mx}V${b.y}H${b.x}`, lab};
+  }
+  if (kind === 'vhv'){        // senkrecht – waagerecht – senkrecht
+    const my = bends.has(e.id) ? bends.get(e.id) : Math.round((a.y + b.y) / 2);
+    return {a, b, d:`M${a.x} ${a.y}V${my}H${b.x}V${b.y}`, lab:{x:(a.x + b.x) / 2, y:my}};
+  }
+  if (kind === 'straight') return {a, b, d:`M${a.x} ${a.y}L${b.x} ${b.y}`, lab:{x:(a.x + b.x) / 2, y:(a.y + b.y) / 2}};
+  if (kind === 'hv') return {a, b, d:`M${a.x} ${a.y}H${b.x}V${b.y}`, lab:{x:(a.x + b.x) / 2, y:a.y}};
+  return {a, b, d:`M${a.x} ${a.y}V${b.y}H${b.x}`, lab:{x:(a.x + b.x) / 2, y:b.y}};
+}
+function exLabelPos(e){
+  const rt = exRoute(e), p = rt.lab;
+  if (Math.abs(rt.a.x - rt.b.x) < 2 && e.lx == null && e.ly == null){   // senkrechte Linie: Beschriftung daneben statt darauf
+    const itf = ifaceOfPort(e.from), left = itf.ports.findIndex(q => q.id === e.from) < itf.ports.length / 2;
+    const w = Math.max(...(e.label || '').split('\n').map(s => s.length)) * 3.6 + 8;
+    return {x: p.x + (left ? -w : w), y: p.y + 4};
+  }
+  return {x: p.x + (e.lx || 0), y: p.y + (e.ly == null ? -7 : e.ly)};
 }
 
 function nameY(n){
@@ -523,11 +576,12 @@ function renderCanvas(){
     el('rect', {class:'activity-rect', x:n.x, y:n.y, width:n.w, height:n.h, rx:Math.min(22, n.h / 3), ry:Math.min(22, n.h / 3)}, g);
     el('text', {class:'activity-name', x:n.x + 4, y:nameY(n)}, g, n.name);
   }
+  bends = computeBends();
   for (const e of model.exchanges){
-    const a = portPos(e.from), b = portPos(e.to); if (!a || !b) continue;
-    const g = el('g', {'data-kind':'exchange', 'data-id':e.id}, content);
-    el('line', {class:'exchange', x1:a.x, y1:a.y, x2:b.x, y2:b.y}, g);
-    el('line', {class:'hit', x1:a.x, y1:a.y, x2:b.x, y2:b.y, 'stroke-width':12}, g);
+    if (!portPos(e.from) || !portPos(e.to)) continue;
+    const g = el('g', {'data-kind':'exchange', 'data-id':e.id}, content), rt = exRoute(e);
+    el('path', {class:'exchange', d:rt.d}, g);
+    el('path', {class:'hit', d:rt.d, 'stroke-width':12, fill:'none'}, g);
     if (e.label && e.label.trim()){
       const p = exLabelPos(e), lines = e.label.split('\n'), up = (e.ly == null ? -7 : e.ly) < 0;
       multiText(g, lines, {class:'ex-label', x:p.x, y:p.y - (up ? (lines.length - 1) * 15 : 0)}, 15);
@@ -604,7 +658,7 @@ function renderOverlay(){
       if (itf){ const q = ifaceGeom(itf); el('rect', {class:'sel-outline', x:q.cx - q.w / 2 - 4, y:q.cy - q.h / 2 - 4, width:q.w + 8, height:q.h + 8, rx:IF_T / 2 + 4}, overlay); }
     } else if (sel.kind === 'exchange'){
       const e = model.exchanges.find(x => x.id === sel.id);
-      if (e){ const a = portPos(e.from), b = portPos(e.to); el('line', {class:'sel-line', x1:a.x, y1:a.y, x2:b.x, y2:b.y, 'stroke-width':8}, overlay); }
+      if (e) el('path', {class:'sel-line', d:exRoute(e).d, 'stroke-width':8}, overlay);
     } else if (sel.kind === 'conn'){
       const c = model.conns.find(x => x.id === sel.id);
       if (c) el('path', {class:'sel-line', d:connPath(c).d, 'stroke-width':9}, overlay);
@@ -723,8 +777,17 @@ function renderProps(){
     box.innerHTML = `
       <div class="field"><label>Wertobjekt</label><textarea id="pLabel" placeholder="z. B. Geld" style="min-height:52px">${esc(e.label || '')}</textarea></div>
       <p class="muted">${inf.nested ? 'Weiterführung zwischen ' : 'Wertaustausch von '}${esc(nodeLabel(inf.oa))} ${inf.nested ? 'und' : 'nach'} ${esc(nodeLabel(inf.ob))}.${inf.nested ? ' Eine Beschriftung ist hier nicht nötig.' : ''}</p>
-      <div class="row"><button class="btn" id="pLblReset">Beschriftung zurücksetzen</button></div>${delBtn}`;
+      <div class="field"><label>Linienverlauf</label><select id="pRoute">
+        <option value="straight">gerade</option><option value="ortho">rechtwinklig (90°-Knicke)</option></select></div>
+      <div class="row"><button class="btn" id="pRouteAll" title="Den gewählten Linienverlauf für alle Wertaustausche im Modell übernehmen">Verlauf für alle übernehmen</button></div>
+      <div class="row" style="margin-top:6px"><button class="btn" id="pLblReset">Beschriftung zurücksetzen</button></div>${delBtn}`;
     bindText($('pLabel'), v => { e.label = v; });
+    $('pRoute').value = e.route === 'ortho' ? 'ortho' : 'straight';
+    // Beim Umschalten die verschobene Beschriftung zurücksetzen, da sie sonst neben der neuen Linie hängt
+    $('pRoute').onchange = ev => mutate(() => { e.route = ev.target.value; delete e.lx; if (e.ly != null && Math.abs(e.ly) > 30) delete e.ly; });
+    $('pRouteAll').onclick = () => { const r = e.route === 'ortho' ? 'ortho' : 'straight';
+      mutate(() => model.exchanges.forEach(x => { if ((x.route === 'ortho' ? 'ortho' : 'straight') !== r){ x.route = r; delete x.lx; } }));
+      toast(`Alle Wertaustausche verlaufen jetzt ${r === 'ortho' ? 'rechtwinklig' : 'gerade'}.`, true); };
     $('pLblReset').onclick = () => mutate(() => { delete e.lx; delete e.ly; });
   } else if (sel.kind === 'conn'){
     const c = model.conns.find(x => x.id === sel.id); if (!c){ box.innerHTML = ''; return; }
@@ -780,7 +843,7 @@ function runChecks(){
       continue;
     }
     if (!m.ifaces.some(i => i.owner === n.id)) add('warn', `${nodeLabel(n)} hat keine Wertschnittstelle und nimmt an keinem Wertaustausch teil.`, 'node', n.id);
-    if (n.type !== 'activity' && !childrenOf(n.id).length) add('info', `${nodeLabel(n)} enthält keine Wertaktivität.`, 'node', n.id);
+    if (n.type !== 'activity' && !childrenOf(n.id).length) add('error', `${nodeLabel(n)} enthält keine Wertaktivität. Jeder Akteur und jedes Marktsegment braucht mindestens eine Wertaktivität.`, 'node', n.id);
   }
   for (const itf of m.ifaces){
     const o = N(itf.owner), hasIn = itf.ports.some(p => p.dir === 'in'), hasOut = itf.ports.some(p => p.dir === 'out');
@@ -1077,7 +1140,10 @@ svg.addEventListener('pointerdown', e => {
   } else if (kind === 'exchange'){
     const ex = model.exchanges.find(x => x.id === id);
     sel = {kind:'exchange', id};
-    if (e.target.closest('text')) drag = {type:'exlabel', id, p0:p, lx:ex.lx || 0, ly:ex.ly == null ? -7 : ex.ly, before};
+    if (e.target.closest('text')){   // vom aktuell sichtbaren Ort aus verschieben (auch bei automatisch seitlich gesetzter Beschriftung)
+      const cur = exLabelPos(ex), base = exRoute(ex).lab;
+      drag = {type:'exlabel', id, p0:p, lx:cur.x - base.x, ly:cur.y - base.y, before};
+    }
   } else if (kind === 'conn'){ sel = {kind:'conn', id};
   } else if (kind === 'ann'){
     const a = model.anns.find(x => x.id === id); sel = {kind:'ann', id}; drag = {type:'ann', id, dx:a.x - p.x, dy:a.y - p.y, before};
@@ -1160,8 +1226,9 @@ function endDrag(e){
       const swap = inf.nested ? (inf.pa.dir === 'out') !== (inf.oa.parent === inf.ob.id) : inf.pa.dir === 'in';
       if (swap){ from = to; dest = d.from; }
       ex = {id:uid('e'), from, to:dest, label:''};
+      if (model.exchanges.length && model.exchanges.every(x => x.route === 'ortho')) ex.route = 'ortho';   // Stil des Modells übernehmen
       const fi = ifaceOfPort(from), idx = fi.ports.findIndex(q => q.id === from);
-      if (fi.ports.length === 2 && idx === 1) ex.ly = 17;
+      if (fi.ports.length === 2 && idx === 1 && (fi.side === 'left' || fi.side === 'right')) ex.ly = 17;
       model.exchanges.push(ex); sel = {kind:'exchange', id:ex.id};
     });
     if (!isNested(ex)) editExchangeLabel(ex);
@@ -1342,11 +1409,11 @@ function aiPrompt(task){
 
 REGELN DER NOTATION
 - Akteur: ökonomisch unabhängige Einheit (Unternehmen, Person). Marktsegment: viele gleichartige Akteure, die gleich behandelt werden (z. B. "Kunden", "Gäste").
-- Wertaktivität: Aufgabe, die ein Akteur ausführt und die für ihn wirtschaftlich sinnvoll ist. Sie liegt immer in genau einem Akteur. Nur angeben, wenn die Aufgabe Aktivitäten nennt oder nahelegt.
+- Wertaktivität: Aufgabe, die ein Akteur ausführt und die für ihn wirtschaftlich sinnvoll ist. Sie liegt immer in genau einem Akteur. PFLICHT: Jeder Akteur und jedes Marktsegment hat mindestens eine Wertaktivität (auch Kunden, z. B. "Brot kaufen"). Benenne sie als Tätigkeit aus Sicht des Akteurs (Verb, z. B. "Streaming nutzen", "Daten aufbereiten").
 - Wertobjekt: was ausgetauscht wird und für mindestens eine Seite einen Wert hat (Ware, Dienstleistung, Geld, Daten, Aufmerksamkeit ...). Kurz benennen, z. B. "Brot", "Geld", "Provision".
 - Transaktion = ein Paar zusammengehöriger Wertschnittstellen zweier Elemente. Reziprozität: Jede Transaktion enthält mindestens ein Wertobjekt in jede Richtung (Leistung und Gegenleistung).
 - Bündelung: Mehrere Wertobjekte gehören nur dann in dieselbe Transaktion, wenn sie ausschließlich gemeinsam ausgetauscht werden. Sonst getrennte Transaktionen.
-- Hat ein Akteur Wertaktivitäten, dann ist das Ende der Transaktion die Aktivität (nicht der Akteur). Keine Transaktion zwischen einem Akteur und seiner eigenen Aktivität. Aktivitäten desselben Akteurs dürfen untereinander tauschen.
+- Das Ende einer Transaktion ist immer eine Aktivität (bzw. bei gemeinsamer Schnittstelle eine Partnerschaft), nie direkt ein Akteur. Keine Transaktion zwischen einem Akteur und seiner eigenen Aktivität. Aktivitäten desselben Akteurs dürfen untereinander tauschen.
 - Partnerschaft (Composite Actor): Arbeiten mehrere Akteure offiziell zusammen und definieren ihren Wert gemeinsam (z. B. Produktpartnerschaft, Kooperation), werden sie zu einer Partnerschaft zusammengefasst. Nur verwenden, wenn die Aufgabe eine solche Zusammenarbeit nennt. Bezieht der Kunde die Leistung bei einem der Partner, tauscht er direkt mit diesem Partner (bzw. dessen Aktivität), und die Partner tauschen untereinander (z. B. Zutat gegen Umsatzanteil). Bieten die Partner ihre Leistungen gemeinsam über eine einzige gebündelte Schnittstelle an (Supply-Side Bundling), ist die Partnerschaft selbst das Ende der Transaktion mit dem Kunden; dann gibt jedes Wertobjekt mit "an" an, welches Mitglied (Akteur oder dessen Aktivität) es liefert bzw. erhält.
 - Insourcing/Outsourcing: Führt ein Akteur eine Aktivität selbst aus (Insourcing), ist sie eine eigene Wertaktivität; wird sie von einem Partner ausgeführt (Outsourcing), ist dieser ein eigener Akteur mit eigener Transaktion.
 - UND-/ODER-Operatoren (Abhängigkeitspfad): Löst ein Ereignis mehrere Transaktionen gemeinsam aus (alle notwendig, z. B. Kunde bezahlt das Essen UND sammelt dabei Punkte), verzweigt der Szenario-Schritt mit einem UND-Operator. Tritt genau eine von mehreren Alternativen ein (z. B. Kauf je nach Wunsch beim Spielwaren- ODER beim Buchhändler, Abholung ODER Lieferung), mit einem ODER-Operator (e3value-ODER = exklusives Oder). Eine optionale Zusatzleistung ist ein ODER zwischen "nur Grundleistung" und einem verschachtelten UND aus Grundleistung und Zusatzleistung. Operatoren liegen in dem Element, in dem verzweigt wird (meist direkt nach dem Start-Stimulus oder einer eingehenden Transaktion). Der Abhängigkeitspfad ist azyklisch.
@@ -1384,18 +1451,18 @@ Aufgabe: "Eine Bäckerei backt Brot und verkauft es an Kunden. Das Mehl kauft si
 {
   "titel": "Bäckerei",
   "akteure": [
-    {"id": "kunden", "name": "Kunden", "typ": "marktsegment", "aktivitaeten": []},
+    {"id": "kunden", "name": "Kunden", "typ": "marktsegment", "aktivitaeten": [{"id": "kaufen", "name": "Brot kaufen"}]},
     {"id": "baeckerei", "name": "Bäckerei", "typ": "akteur", "aktivitaeten": [{"id": "backen", "name": "Brot backen"}]},
-    {"id": "muehle", "name": "Mühle", "typ": "akteur", "aktivitaeten": []}
+    {"id": "muehle", "name": "Mühle", "typ": "akteur", "aktivitaeten": [{"id": "mahlen", "name": "Mehl mahlen"}]}
   ],
   "transaktionen": [
-    {"id": "t1", "a": "kunden", "b": "backen", "objekte": [{"name": "Geld", "von": "a"}, {"name": "Brot", "von": "b"}]},
-    {"id": "t2", "a": "backen", "b": "muehle", "objekte": [{"name": "Geld", "von": "a"}, {"name": "Mehl", "von": "b"}]}
+    {"id": "t1", "a": "kaufen", "b": "backen", "objekte": [{"name": "Geld", "von": "a"}, {"name": "Brot", "von": "b"}]},
+    {"id": "t2", "a": "backen", "b": "mahlen", "objekte": [{"name": "Geld", "von": "a"}, {"name": "Mehl", "von": "b"}]}
   ],
   "szenario": [
-    {"in": "kunden", "von": "start", "nach": "t1"},
+    {"in": "kaufen", "von": "start", "nach": "t1"},
     {"in": "backen", "von": "t1", "nach": "t2"},
-    {"in": "muehle", "von": "t2", "nach": "stopp"}
+    {"in": "mahlen", "von": "t2", "nach": "stopp"}
   ]
 }
 
@@ -1411,7 +1478,7 @@ function aiExtract(text){
 }
 /* Baut aus der vereinfachten KI-Beschreibung ein vollständiges, angeordnetes Modell */
 function aiBuild(spec){
-  const warn = [], str = v => (v == null ? '' : String(v)).trim(), arr = v => Array.isArray(v) ? v : [];
+  const warn = [], notes = [], str = v => (v == null ? '' : String(v)).trim(), arr = v => Array.isArray(v) ? v : [];
   let seq = 1; const id = p => p + (seq++);
   const m = emptyModel(), els = new Map(), roots = [], acts = new Map(), rootOfN = new Map(), partners = [], members = new Map();
   for (const a of arr(spec.akteure)){
@@ -1425,8 +1492,16 @@ function aiBuild(spec){
       const c = {id:id('n'), type:'activity', name: str(w.name) || k, x:0, y:0, w:0, h:0, parent:n.id};
       els.set(k, c); acts.get(n).push(c); rootOfN.set(c, n);
     }
+    // Pflicht: mindestens eine Wertaktivität je Akteur bzw. Marktsegment – fehlt sie, wird eine ergänzt
+    if (!acts.get(n).length){
+      const c = {id:id('n'), type:'activity', name:'Aktivität von ' + n.name, x:0, y:0, w:0, h:0, parent:n.id};
+      acts.get(n).push(c); rootOfN.set(c, n);
+      notes.push(`${n.type === 'segment' ? 'Marktsegment' : 'Akteur'} „${n.name}“ hatte keine Wertaktivität – „${c.name}“ wurde ergänzt (bitte passend umbenennen).`);
+    }
   }
   if (!roots.length) throw new Error('Die Antwort enthält keine Akteure (Feld „akteure“).');
+  // Verweist die KI auf einen Akteur mit genau einer Aktivität, endet der Austausch bzw. das Szenario an dieser Aktivität
+  const resolve = key => { const n = els.get(str(key)); return n && isActorLike(n) && acts.get(n).length === 1 ? acts.get(n)[0] : n; };
   // Partnerschaften (Composite Actors)
   for (const p of arr(spec.partnerschaften)){
     const key = str(p && p.id) || str(p && p.name);
@@ -1453,7 +1528,7 @@ function aiBuild(spec){
     m.ifaces.push(itf); ifs.push(f); return f;
   };
   arr(spec.transaktionen).forEach((t, ti) => {
-    const tid = str(t.id) || 't' + (ti + 1), ea = els.get(str(t.a)), eb = els.get(str(t.b));
+    const tid = str(t.id) || 't' + (ti + 1), ea = resolve(t.a), eb = resolve(t.b);
     if (!ea || !eb) return warn.push(`Transaktion ${tid}: Element „${!ea ? str(t.a) : str(t.b)}“ ist nicht bekannt – ausgelassen.`);
     const objs = arr(t.objekte).filter(o => o && str(o.name));
     if (!objs.length) return warn.push(`Transaktion ${tid} enthält keine Wertobjekte – ausgelassen.`);
@@ -1487,7 +1562,7 @@ function aiBuild(spec){
     const forward = (pn, side, dirs, toward, atA) => {
       const groups = new Map();
       objs.forEach((o, j) => {
-        const tgt = els.get(str(o.an)), mem = tgt ? rootOfN.get(tgt) : null;
+        const tgt = resolve(o.an), mem = tgt ? rootOfN.get(tgt) : null;
         if (!mem || mem.parent !== pn.id) return warn.push(`Transaktion ${tid}: Wertobjekt „${str(o.name)}“ nennt mit „an“ kein Mitglied von „${pn.name}“ – nicht weitergeführt.`);
         if (!groups.has(tgt)) groups.set(tgt, []);
         groups.get(tgt).push(j);
@@ -1513,8 +1588,7 @@ function aiBuild(spec){
         const pa = path[k][0].ports[path[k][1]].id, pb = path[k + 1][0].ports[path[k + 1][1]].id, fwd = dirsA[j] === 'out';
         const ex = {id:id('e'), from: fwd ? pa : pb, to: fwd ? pb : pa, label: k === peer ? str(o.name) : ''};
         if (k === peer){
-          if (vertical) ex.ly = Math.round(-7 + (j - (n - 1) / 2) * 20);
-          else if (n === 2 && j === 1) ex.ly = 17;
+          if (!vertical && n === 2 && j === 1) ex.ly = 17;   // senkrechte Linien: Beschriftung automatisch daneben
         }
         m.exchanges.push(ex);
       }
@@ -1584,7 +1658,7 @@ function aiBuild(spec){
   const branchesOf = c => Array.isArray(c.nach) ? c.nach : Array.isArray(c.von) ? c.von : [];
   // 1. UND-/ODER-Operatoren anlegen (Schritte mit "operator" bzw. einer Liste als Zweige)
   steps.forEach((c, ci) => {
-    const node = els.get(str(c.in)), many = branchesOf(c);
+    const node = resolve(c.in), many = branchesOf(c);
     if (!node || node.type === 'partner' || many.length < 2) return;
     if (many.length > 6) warn.push(`Szenario-Schritt ${ci + 1}: Ein Operator hat höchstens 6 Zweige – weitere ausgelassen.`);
     const g = {id:id('g'), kind: /^(oder|or|xor)$/i.test(str(c.operator)) ? 'or' : 'and', parent:node.id, n:Math.min(6, many.length), dir:'right', x:0, y:0};
@@ -1592,7 +1666,7 @@ function aiBuild(spec){
   });
   // 2. Verbindungselemente
   steps.forEach((c, ci) => {
-    const node = els.get(str(c.in));
+    const node = resolve(c.in);
     if (!node) return warn.push(`Szenario-Schritt ${ci + 1}: Element „${str(c.in)}“ ist nicht bekannt – ausgelassen.`);
     if (node.type === 'partner') return warn.push(`Szenario-Schritt ${ci + 1}: Verbindungselemente liegen in einem Akteur oder einer Aktivität, nicht in der Partnerschaft „${node.name}“ – ausgelassen.`);
     const end = v => {
@@ -1675,7 +1749,7 @@ function aiBuild(spec){
       }
     }
   }
-  return {model:m, title:str(spec.titel), warn};
+  return {model:m, title:str(spec.titel), warn, notes};
 }
 function aiMsg(text, err){ const e = $('aiMsg'); e.textContent = text; e.className = err ? 'err' : ''; }
 $('bAi').onclick = () => { aiMsg(''); $('ai').showModal(); };
@@ -1692,16 +1766,18 @@ $('aiApply').onclick = () => {
   try {
     if (!$('aiAnswer').value.trim()) throw new Error('Bitte die Antwort der KI in Schritt 3 einfügen.');
     const obj = aiExtract($('aiAnswer').value);
-    built = (obj.format === 'e3value-editor' && obj.model) ? {model:obj.model, title:obj.title, warn:[]} : aiBuild(obj);
+    built = (obj.format === 'e3value-editor' && obj.model) ? {model:obj.model, title:obj.title, warn:[], notes:[]} : aiBuild(obj);
   } catch (err){ return aiMsg('Die Antwort konnte nicht übernommen werden: ' + err.message, true); }
   if ((model.nodes.length || model.anns.length) && !confirm('Das aktuelle Modell wird durch den KI-Entwurf ersetzt. Mit „Rückgängig“ lässt es sich wiederherstellen. Fortfahren?')) return;
   sel = null;
-  mutate(() => { model = normalize(built.model); });
+  const ortho = $('aiOrtho').checked;
+  mutate(() => { model = normalize(built.model); if (ortho) model.exchanges.forEach(x => { x.route = 'ortho'; }); });
   if (built.title){ $('title').value = built.title; autosave(); }
   fit();
   const res = runChecks(), cnt = s => res.filter(r => r.sev === s).length;
   const sum = `Modell erzeugt: ${model.nodes.length} Elemente, ${model.exchanges.length} Wertaustausche. Modellprüfung: ${cnt('error')} Fehler, ${cnt('warn')} Warnungen.`;
-  if (built.warn.length) aiMsg(sum + '\nNicht übernommen wurde:\n– ' + built.warn.join('\n– '), true);
+  const extra = (built.notes.length ? '\nErgänzt wurde:\n– ' + built.notes.join('\n– ') : '') + (built.warn.length ? '\nNicht übernommen wurde:\n– ' + built.warn.join('\n– ') : '');
+  if (extra) aiMsg(sum + extra, built.warn.length > 0);
   else { $('ai').close(); toast(sum + ' Bitte den Entwurf kontrollieren.', true); }
 };
 
